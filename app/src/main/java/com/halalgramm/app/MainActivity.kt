@@ -20,6 +20,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -303,28 +304,61 @@ private fun HalalGrammApp() {
                     }
                 },
                 bottomBar = {
-                    NavigationBar(
-                        modifier = Modifier.clip(RoundedCornerShape(topStart = if (uiStyle == "ios") 30.dp else 16.dp, topEnd = if (uiStyle == "ios") 30.dp else 16.dp)),
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ) {
-                        NavigationBarItem(
-                            selected = tab == "Чаты",
-                            onClick = { tab = "Чаты"; tdManager?.refreshChats() },
-                            icon = { Text("▤", fontSize = 21.sp) },
-                            label = { Text("Чаты") }
-                        )
-                        NavigationBarItem(
-                            selected = tab == "Контакты",
-                            onClick = { tab = "Контакты" },
-                            icon = { Text("◉", fontSize = 21.sp) },
-                            label = { Text("Контакты") }
-                        )
-                        NavigationBarItem(
-                            selected = tab == "Настройки",
-                            onClick = { tab = "Настройки" },
-                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                            label = { Text("Настройки") }
-                        )
+                    if (uiStyle == "ios") {
+                        val tabs = listOf("Чаты", "Контакты", "Настройки")
+                        val selectedIndex = tabs.indexOf(tab).coerceAtLeast(0)
+                        BoxWithConstraints(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 9.dp)
+                                .height(66.dp).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant).padding(5.dp)
+                        ) {
+                            val segmentWidth = maxWidth / 3
+                            val indicatorOffset by animateDpAsState(
+                                targetValue = segmentWidth * selectedIndex,
+                                animationSpec = tween(280),
+                                label = "ios_tab_indicator"
+                            )
+                            Box(
+                                Modifier.offset(x = indicatorOffset).width(segmentWidth).fillMaxHeight()
+                                    .clip(CircleShape).background(accentColor)
+                            )
+                            Row(Modifier.fillMaxSize()) {
+                                tabs.forEachIndexed { index, title ->
+                                    val selected = selectedIndex == index
+                                    Column(
+                                        modifier = Modifier.weight(1f).fillMaxHeight().clip(CircleShape).clickable {
+                                            when (title) {
+                                                "Чаты" -> { tab = title; tdManager?.refreshChats() }
+                                                "Контакты" -> { tab = title; tdManager?.loadContacts() }
+                                                else -> tab = title
+                                            }
+                                        },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        when (index) {
+                                            0 -> Text("▤", fontSize = 20.sp, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+                                            1 -> Text("◉", fontSize = 20.sp, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+                                            else -> Icon(Icons.Default.Settings, contentDescription = null, tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                                        }
+                                        Text(title, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        NavigationBar(
+                            modifier = Modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ) {
+                            NavigationBarItem(selected = tab == "Чаты", onClick = { tab = "Чаты"; tdManager?.refreshChats() },
+                                icon = { Text("▤", fontSize = 21.sp) }, label = { Text("Чаты") })
+                            NavigationBarItem(selected = tab == "Контакты", onClick = { tab = "Контакты"; tdManager?.loadContacts() },
+                                icon = { Text("◉", fontSize = 21.sp) }, label = { Text("Контакты") })
+                            NavigationBarItem(selected = tab == "Настройки", onClick = { tab = "Настройки" },
+                                icon = { Icon(Icons.Default.Settings, contentDescription = null) }, label = { Text("Настройки") })
+                        }
                     }
                 }
             ) { padding ->
