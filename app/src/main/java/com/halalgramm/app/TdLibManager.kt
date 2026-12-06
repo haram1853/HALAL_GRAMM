@@ -20,7 +20,7 @@ data class TelegramChat(
     val avatarPath: String? = null
 )
 
-data class TelegramMessage(val text: String, val mine: Boolean, val date: Int)
+data class TelegramMessage(val id: Long, val text: String, val mine: Boolean, val date: Int, val mediaType: String = "text", val filePath: String? = null, val fileId: Int = 0)
 data class TelegramContact(val userId: Long, val name: String, val username: String, val phone: String)
 data class TelegramProfile(val name: String, val username: String, val phone: String, val avatarPath: String? = null)
 
@@ -37,6 +37,7 @@ class TdLibManager(
     private val chats = ConcurrentHashMap<Long, TelegramChat>()
     private val messageCache = ConcurrentHashMap<Long, MutableList<TelegramMessage>>()
     private val photoFiles = ConcurrentHashMap<Int, Long>()
+    private val messageFiles = ConcurrentHashMap<Int, Pair<Long, Long>>()
     private val membership = ConcurrentHashMap<Long, Boolean>()
     @Volatile private var profilePhotoFileId: Int = 0
     @Volatile private var client: Client? = null
@@ -88,6 +89,45 @@ class TdLibManager(
             is TdApi.MessageVideoNote -> "Видеосообщение"
             else -> "Сообщение"
         }.replace("\n", " ").trim().take(180)
+    }
+
+    private fun messageMedia(message: TdApi.Message): Pair<String, Int> {
+        return when (val content = message.content) {
+            is TdApi.MessagePhoto -> "photo" to (content.photo.sizes.lastOrNull()?.photo?.id ?: 0)
+            is TdApi.MessageVideo -> "video" to content.video.video.id
+            is TdApi.MessageAnimation -> "animation" to content.animation.animation.id
+            is TdApi.MessageSticker -> "sticker" to content.sticker.sticker.id
+            is TdApi.MessageDocument -> "document" to content.document.document.id
+            is TdApi.MessageVideoNote -> "video_note" to content.videoNote.video.id
+            is TdApi.MessageAudio -> "audio" to content.audio.audio.id
+            is TdApi.MessageVoiceNote -> "voice" to content.voiceNote.voice.id
+            else -> "text" to 0
+        }
+    }
+
+    private fun mapMessage(message: TdApi.Message): TelegramMessage {
+        val (kind, fileId) = messageMedia(message)
+        val mapped = TelegramMessage(message.id, messagePreview(message), message.isOutgoing, message.date, kind, null, fileId)
+        if (fileId != 0) {
+            messageFiles[fileId] = message.chatId to message.id
+            client?.send(TdApi.DownloadFile(fileId, 16, 0, 0, true)) { result ->
+                if (result is TdApi.File && result.local.isDownloadingCompleted && result.local.path.isNotBlank()) {
+                    applyMessageFile(message.chatId, message.id, result.local.path)
+                }
+            }
+        }
+        return mapped
+    }
+
+    private fun applyMessageFile(chatId: Long, messageId: Long, path: String) {
+        val list = messageCache[chatId] ?: return
+        synchronized(list) {
+            val index = list.indexOfFirst { it.id == messageId }
+            if (index >= 0 && list[index].filePath != path) {
+                list[index] = list[index].copy(filePath = path)
+                onMessages(chatId, list.toList())
+            }
+        }
     }
 
     private fun putChat(chat: TdApi.Chat) {
@@ -320,14 +360,18 @@ class TdLibManager(
                 updateLastMessage(update.message.chatId, update.message)
                 val list = messageCache.getOrPut(update.message.chatId) { mutableListOf() }
                 synchronized(list) {
-                    if (list.none { it.date == update.message.date && it.text == messagePreview(update.message) }) {
-                        list.add(TelegramMessage(messagePreview(update.message), update.message.isOutgoing, update.message.date))
+                    if (list.none { it.id == update.message.id }) {
+                        list.add(mapMessage(update.message))
                         onMessages(update.message.chatId, list.toList())
                     }
                 }
             }
             is TdApi.UpdateFile -> {
                 val file = update.file
+                val messageRef = messageFiles[file.id]
+                if (messageRef != null && file.local.isDownloadingCompleted && file.local.path.isNotBlank()) {
+                    applyMessageFile(messageRef.first, messageRef.second, file.local.path)
+                }
                 val chatId = photoFiles[file.id]
                 if (chatId != null && file.local.isDownloadingCompleted && file.local.path.isNotBlank()) {
                     applyChatAvatar(chatId, file.local.path)
@@ -417,9 +461,7 @@ class TdLibManager(
         if (!ready) return
         client?.send(TdApi.GetChatHistory(chatId, 0, 0, 60, false)) { result ->
             if (result is TdApi.Messages) {
-                val mapped = result.messages.map { message ->
-                    TelegramMessage(messagePreview(message), message.isOutgoing, message.date)
-                }.reversed()
+                val mapped = result.messages.map { message -> mapMessage(message) }.reversed()
                 val list = messageCache.getOrPut(chatId) { mutableListOf() }
                 synchronized(list) {
                     list.clear()
@@ -428,6 +470,25 @@ class TdLibManager(
                 }
             } else if (result is TdApi.Error) {
                 onError("Не удалось загрузить переписку (${result.code}): ${result.message}")
+            }
+        }
+    }
+
+    fun loadOlderMessages(chatId: Long) {
+        if (!ready) return
+        val list = messageCache[chatId] ?: return
+        val oldestId = synchronized(list) { list.firstOrNull()?.id ?: 0L }
+        if (oldestId == 0L) return
+        client?.send(TdApi.GetChatHistory(chatId, oldestId, 0, 50, false)) { result ->
+            if (result is TdApi.Messages) {
+                val older = result.messages.map { message -> mapMessage(message) }.reversed()
+                synchronized(list) {
+                    val known = list.map { it.id }.toHashSet()
+                    list.addAll(0, older.filterNot { it.id in known })
+                    onMessages(chatId, list.toList())
+                }
+            } else if (result is TdApi.Error) {
+                onError("Не удалось загрузить старые сообщения (${result.code}): ${result.message}")
             }
         }
     }
