@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 data class TelegramChat(val id: Long, val title: String, val unreadCount: Int)
@@ -18,47 +19,63 @@ class TdLibManager(
     private val chats = ConcurrentHashMap<Long, TelegramChat>()
     @Volatile private var client: Client? = null
     @Volatile private var ready = false
+    @Volatile private var initialized = false
 
     init {
-        if (BuildConfig.TELEGRAM_API_ID <= 0 || BuildConfig.TELEGRAM_API_HASH.isBlank()) {
-            onState("Не настроены API credentials. Проверь GitHub Secrets.")
-        } else {
-            try {
-                System.loadLibrary("tdjni")
-                client = Client.create({ update -> handleUpdate(update) }, { error ->
-                    onError(error.message ?: "Ошибка TDLib")
-                }, { error ->
-                    onError(error.message ?: "Ошибка TDLib")
-                })
-                onState("Подключение к Telegram…")
-            } catch (error: Throwable) {
-                onError("Не удалось запустить TDLib: ${error.message ?: error.javaClass.simpleName}")
-            }
+        val apiId = BuildConfig.TELEGRAM_API_ID
+        val apiHash = BuildConfig.TELEGRAM_API_HASH.trim()
+        if (apiId <= 0 || apiHash.isBlank()) {
+            onState("MISSING_CREDENTIALS")
+            onError("В APK не попали Telegram API ID/API Hash. Проверь GitHub Secrets и пересобери APK.")
+            return
+        }
+
+        try {
+            System.loadLibrary("tdjni")
+            client = Client.create(
+                { update -> handleUpdate(update) },
+                { error -> onError("TDLib: ${error.message ?: "неизвестная ошибка"}") },
+                { error -> onError("TDLib: ${error.message ?: "ошибка сети"}") }
+            )
+            onState("CONNECTING")
+        } catch (error: Throwable) {
+            onState("INIT_FAILED")
+            onError("Не удалось запустить TDLib: ${error.message ?: error.javaClass.simpleName}")
         }
     }
 
     private fun handleUpdate(update: TdApi.Object) {
         if (update is TdApi.UpdateAuthorizationState) {
-            when (val state = update.authorizationState) {
+            when (update.authorizationState) {
                 is TdApi.AuthorizationStateWaitTdlibParameters -> {
+                    if (initialized) return
+                    initialized = true
+                    val databaseDir = appContext.filesDir.resolve("tdlib/database")
+                    val filesDir = appContext.filesDir.resolve("tdlib/files")
+                    databaseDir.mkdirs()
+                    filesDir.mkdirs()
+
                     val parameters = TdApi.SetTdlibParameters()
-                    parameters.databaseDirectory = appContext.filesDir.resolve("tdlib/database").absolutePath
-                    parameters.filesDirectory = appContext.filesDir.resolve("tdlib/files").absolutePath
+                    parameters.databaseDirectory = databaseDir.absolutePath
+                    parameters.filesDirectory = filesDir.absolutePath
                     parameters.databaseEncryptionKey = ByteArray(0)
                     parameters.useFileDatabase = true
                     parameters.useChatInfoDatabase = true
                     parameters.useMessageDatabase = true
                     parameters.useSecretChats = false
                     parameters.apiId = BuildConfig.TELEGRAM_API_ID
-                    parameters.apiHash = BuildConfig.TELEGRAM_API_HASH
-                    parameters.systemLanguageCode = java.util.Locale.getDefault().toLanguageTag()
+                    parameters.apiHash = BuildConfig.TELEGRAM_API_HASH.trim()
+                    parameters.systemLanguageCode = Locale.getDefault().language.ifBlank { "en" }
                     parameters.deviceModel = Build.MODEL ?: "Android"
                     parameters.systemVersion = Build.VERSION.RELEASE ?: "Android"
                     parameters.applicationVersion = BuildConfig.VERSION_NAME
+                    onState("CONFIGURING")
                     client?.send(parameters) { result ->
-                        if (result is TdApi.Error) onError(result.message)
+                        if (result is TdApi.Error) {
+                            initialized = false
+                            onError("Telegram не принял параметры (${result.code}): ${result.message}")
+                        }
                     }
-                    onState("Инициализация Telegram…")
                 }
                 is TdApi.AuthorizationStateWaitPhoneNumber -> onState("WAIT_PHONE")
                 is TdApi.AuthorizationStateWaitCode -> onState("WAIT_CODE")
@@ -67,15 +84,21 @@ class TdLibManager(
                     ready = true
                     onState("READY")
                     client?.send(TdApi.LoadChats(null, 100)) { result ->
-                        if (result is TdApi.Error && result.code != 404) onError(result.message)
+                        if (result is TdApi.Error && result.code != 404) {
+                            onError("Не удалось загрузить список чатов (${result.code}): ${result.message}")
+                        }
                     }
                 }
-                is TdApi.AuthorizationStateClosing -> onState("Закрытие соединения…")
+                is TdApi.AuthorizationStateClosing -> {
+                    ready = false
+                    onState("CLOSING")
+                }
                 is TdApi.AuthorizationStateClosed -> {
                     ready = false
-                    onState("Сессия закрыта")
+                    initialized = false
+                    onState("CLOSED")
                 }
-                else -> onState("Ожидание авторизации Telegram…")
+                else -> onState("WAITING")
             }
         } else if (update is TdApi.UpdateNewChat) {
             putChat(update.chat)
@@ -85,8 +108,9 @@ class TdLibManager(
                 chats[update.chatId] = old.copy(title = update.title)
                 publishChats()
             }
-        } else if (update is TdApi.UpdateChatUnreadMentionCount) {
-            // Chat list refreshes are driven by TDLib chat updates.
+        } else if (update is TdApi.UpdateChatLastMessage) {
+            val chat = chats[update.chatId]
+            if (chat != null) publishChats()
         }
     }
 
@@ -100,31 +124,66 @@ class TdLibManager(
     }
 
     fun submitPhone(phone: String) {
-        client?.send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null)) { result ->
-            if (result is TdApi.Error) onError(result.message)
-        } ?: onError("TDLib ещё не запущена")
+        val normalized = phone.trim().replace(" ", "").replace("-", "").replace("(", "").replace(")", "")
+        if (!normalized.startsWith("+") || normalized.length !in 9..16 || normalized.drop(1).any { !it.isDigit() }) {
+            onError("Укажи номер в международном формате, например +7XXXXXXXXXX.")
+            return
+        }
+        val activeClient = client
+        if (activeClient == null) {
+            onError("TDLib не запущена. Статус: ${if (BuildConfig.TELEGRAM_API_ID <= 0 || BuildConfig.TELEGRAM_API_HASH.isBlank()) "нет API credentials" else "ошибка инициализации"}.")
+            return
+        }
+        onError("")
+        onState("SENDING_PHONE")
+        activeClient.send(TdApi.SetAuthenticationPhoneNumber(normalized, null)) { result ->
+            if (result is TdApi.Error) {
+                onError("Telegram отклонил номер (${result.code}): ${result.message}")
+            }
+        }
     }
 
     fun submitCode(code: String) {
-        client?.send(TdApi.CheckAuthenticationCode(code.trim())) { result ->
-            if (result is TdApi.Error) onError(result.message)
-        } ?: onError("TDLib ещё не запущена")
+        val value = code.trim().replace(" ", "")
+        if (value.isBlank()) {
+            onError("Введи код подтверждения.")
+            return
+        }
+        val activeClient = client ?: run {
+            onError("Соединение с Telegram потеряно. Нажми «Войти в Telegram» ещё раз.")
+            return
+        }
+        onError("")
+        onState("CHECKING_CODE")
+        activeClient.send(TdApi.CheckAuthenticationCode(value)) { result ->
+            if (result is TdApi.Error) onError("Неверный или просроченный код (${result.code}): ${result.message}")
+        }
     }
 
     fun submitPassword(password: String) {
-        client?.send(TdApi.CheckAuthenticationPassword(password)) { result ->
-            if (result is TdApi.Error) onError(result.message)
-        } ?: onError("TDLib ещё не запущена")
+        if (password.isBlank()) {
+            onError("Введи пароль двухэтапной проверки.")
+            return
+        }
+        val activeClient = client ?: run {
+            onError("Соединение с Telegram потеряно. Начни вход заново.")
+            return
+        }
+        onError("")
+        onState("CHECKING_PASSWORD")
+        activeClient.send(TdApi.CheckAuthenticationPassword(password)) { result ->
+            if (result is TdApi.Error) onError("Ошибка пароля 2FA (${result.code}): ${result.message}")
+        }
     }
 
     fun sendText(chatId: Long, text: String) {
         if (!ready) {
-            onError("Сначала войди в Telegram")
+            onError("Сначала войди в Telegram.")
             return
         }
         val content = TdApi.InputMessageText(TdApi.FormattedText(text, emptyArray()), null, false)
         client?.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { result ->
-            if (result is TdApi.Error) onError(result.message)
+            if (result is TdApi.Error) onError("Не удалось отправить сообщение (${result.code}): ${result.message}")
         }
     }
 
