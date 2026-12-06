@@ -6,11 +6,14 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.view.WindowCompat
 import android.content.Context
+import android.net.Uri
 import androidx.fragment.app.FragmentActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -34,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -50,12 +54,25 @@ private val Accent = Color(0xFF2AABEE)
 private val Canvas = Color(0xFFF4F7FA)
 
 class MainActivity : FragmentActivity() {
+    var isAppLocked by mutableStateOf(false)
+        private set
     private var biometricPromptActive = false
     override fun onResume() {
         super.onResume()
-        if (getSharedPreferences("halalgramm_ui", Context.MODE_PRIVATE).getBoolean("biometric_enabled", false) && !biometricPromptActive) {
+        val enabled = getSharedPreferences("halalgramm_ui", Context.MODE_PRIVATE).getBoolean("biometric_enabled", false)
+        if (enabled && isAppLocked && !biometricPromptActive) {
             biometricPromptActive = true
-            showBiometricPrompt("Разблокировать HALAL GRAMM", { biometricPromptActive = false }, { finish(); biometricPromptActive = false })
+            showBiometricPrompt("Разблокировать HALAL GRAMM", { isAppLocked = false; biometricPromptActive = false }, { biometricPromptActive = false })
+        }
+    }
+    override fun onPause() {
+        if (getSharedPreferences("halalgramm_ui", Context.MODE_PRIVATE).getBoolean("biometric_enabled", false)) isAppLocked = true
+        super.onPause()
+    }
+    fun requestUnlock() {
+        if (!biometricPromptActive) {
+            biometricPromptActive = true
+            showBiometricPrompt("Разблокировать HALAL GRAMM", { isAppLocked = false; biometricPromptActive = false }, { biometricPromptActive = false })
         }
     }
     fun enrollBiometric(onSuccess: () -> Unit, onError: (String) -> Unit) {
@@ -83,6 +100,7 @@ class MainActivity : FragmentActivity() {
         window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
+        isAppLocked = getSharedPreferences("halalgramm_ui", Context.MODE_PRIVATE).getBoolean("biometric_enabled", false)
         setContent { HalalGrammApp() }
     }
 }
@@ -142,6 +160,10 @@ private fun HalalGrammApp() {
     var rowSpacing by remember { mutableFloatStateOf(preferences.getFloat("row_spacing", 5f)) }
     var messageRadius by remember { mutableFloatStateOf(preferences.getFloat("message_radius", 18f)) }
     var biometricEnabled by remember { mutableStateOf(preferences.getBoolean("biometric_enabled", false)) }
+    var chatWallpaperUri by remember { mutableStateOf(preferences.getString("chat_wallpaper_uri", null)) }
+    var myBubbleArgb by remember { mutableIntStateOf(preferences.getInt("my_bubble", 0xFFD9FDD3.toInt())) }
+    var otherBubbleArgb by remember { mutableIntStateOf(preferences.getInt("other_bubble", 0xFFFFFFFF.toInt())) }
+    var uiStyle by remember { mutableStateOf(preferences.getString("ui_style", "ios") ?: "ios") }
     val accentColor = Color(accentArgb)
     val chatMessages = remember { mutableStateMapOf<Long, List<LocalMessage>>() }
     var telegramProfile by remember { mutableStateOf<TelegramProfile?>(null) }
@@ -178,6 +200,7 @@ private fun HalalGrammApp() {
     }
     LaunchedEffect(Unit) { connectTelegram() }
 
+    val activity = context as? MainActivity
     MaterialTheme(
         colorScheme = if (darkTheme) darkColorScheme(
             primary = accentColor,
@@ -195,6 +218,10 @@ private fun HalalGrammApp() {
             onSurfaceVariant = Muted
         )
     ) {
+        if (activity?.isAppLocked == true && biometricEnabled) {
+            BiometricLockScreen(onUnlock = { activity.requestUnlock() })
+            return@MaterialTheme
+        }
         BackHandler(enabled = authScreen != "none" || selectedChat != null) {
             if (authScreen != "none") {
                 authScreen = if (authScreen == "code") "phone" else "none"
@@ -233,6 +260,10 @@ private fun HalalGrammApp() {
                 cornerRadius = messageRadius,
                 messageFontSize = messageFontSize,
                 wallpaper = Color(chatWallpaperArgb),
+                wallpaperUri = chatWallpaperUri,
+                myBubble = Color(myBubbleArgb),
+                otherBubble = Color(otherBubbleArgb),
+                uiStyle = uiStyle,
                 messages = selectedChat!!.chatId?.let { chatMessages[it] } ?: emptyList(),
                 onBack = { selectedChat = null },
                 onSend = { message ->
@@ -398,6 +429,14 @@ private fun HalalGrammApp() {
                             rowSpacing = rowSpacing,
                             messageRadius = messageRadius,
                             biometricEnabled = biometricEnabled,
+                            uiStyle = uiStyle,
+                            chatWallpaperUri = chatWallpaperUri,
+                            myBubbleArgb = myBubbleArgb,
+                            otherBubbleArgb = otherBubbleArgb,
+                            onUiStyleChange = { value -> uiStyle = value; preferences.edit().putString("ui_style", value).apply() },
+                            onWallpaperUriChange = { value -> chatWallpaperUri = value; preferences.edit().putString("chat_wallpaper_uri", value).apply() },
+                            onMyBubbleChange = { value -> myBubbleArgb = value; preferences.edit().putInt("my_bubble", value).apply() },
+                            onOtherBubbleChange = { value -> otherBubbleArgb = value; preferences.edit().putInt("other_bubble", value).apply() },
                             onAvatarSizeChange = { value -> avatarSize = value; preferences.edit().putFloat("avatar_size", value).apply() },
                             onRowSpacingChange = { value -> rowSpacing = value; preferences.edit().putFloat("row_spacing", value).apply() },
                             onMessageRadiusChange = { value -> messageRadius = value; preferences.edit().putFloat("message_radius", value).apply() },
@@ -522,11 +561,19 @@ private fun ChatScreen(
     cornerRadius: Float,
     messageFontSize: Float,
     wallpaper: Color,
+    wallpaperUri: String?,
+    myBubble: Color,
+    otherBubble: Color,
+    uiStyle: String,
     messages: List<LocalMessage>,
     onBack: () -> Unit,
     onSend: (String) -> Unit
 ) {
     var draft by remember(chat.title) { mutableStateOf("") }
+    val context = LocalContext.current
+    val wallpaperBitmap = remember(wallpaperUri) {
+        wallpaperUri?.let { runCatching { context.contentResolver.openInputStream(Uri.parse(it))?.use { stream -> BitmapFactory.decodeStream(stream) }?.asImageBitmap() }.getOrNull() }
+    }
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().background(MaterialTheme.colorScheme.background).pointerInput(onBack) {
             var totalDrag = 0f
@@ -546,21 +593,24 @@ private fun ChatScreen(
                 Text("Telegram • переписка", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
         }
-        Column(Modifier.weight(1f).fillMaxWidth().background(wallpaper).padding(12.dp), verticalArrangement = Arrangement.Bottom) {
+        Box(Modifier.weight(1f).fillMaxWidth().background(wallpaper)) {
+            if (wallpaperBitmap != null) Image(wallpaperBitmap, contentDescription = "Обои переписки", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Bottom) {
             messages.forEach { message ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
                     Surface(
-                        color = if (message.mine) Color(0xFFD9FDD3) else MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(cornerRadius.dp),
+                        color = if (message.mine) myBubble else otherBubble,
+                        shape = RoundedCornerShape(if (uiStyle == "ios") maxOf(cornerRadius, 24f).dp else cornerRadius.dp),
                         modifier = Modifier.widthIn(max = 300.dp).padding(vertical = 4.dp)
                     ) {
                         Text(message.text, Modifier.padding(horizontal = 13.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = messageFontSize.sp)
                     }
                 }
             }
+            }
         }
         Row(
-            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(10.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = if (uiStyle == "ios") 26.dp else 16.dp, topEnd = if (uiStyle == "ios") 26.dp else 16.dp)).background(MaterialTheme.colorScheme.surface).padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(
@@ -610,6 +660,14 @@ private fun SettingsScreen(
     rowSpacing: Float,
     messageRadius: Float,
     biometricEnabled: Boolean,
+    uiStyle: String,
+    chatWallpaperUri: String?,
+    myBubbleArgb: Int,
+    otherBubbleArgb: Int,
+    onUiStyleChange: (String) -> Unit,
+    onWallpaperUriChange: (String?) -> Unit,
+    onMyBubbleChange: (Int) -> Unit,
+    onOtherBubbleChange: (Int) -> Unit,
     onAvatarSizeChange: (Float) -> Unit,
     onRowSpacingChange: (Float) -> Unit,
     onMessageRadiusChange: (Float) -> Unit,
@@ -628,6 +686,14 @@ private fun SettingsScreen(
     telegramProfile: TelegramProfile?,
     onLogin: () -> Unit
 ) {
+    val context = LocalContext.current
+    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            onWallpaperUriChange(uri.toString())
+        }
+    }
+    val bubbleColors = listOf(0xFFD9FDD3.toInt(), 0xFFBDE3FF.toInt(), 0xFFE7D9FF.toInt(), 0xFFFFE0B2.toInt(), 0xFFFFD8E5.toInt(), 0xFFFFFFFF.toInt(), 0xFF263746.toInt(), 0xFF353044.toInt())
     val presets = listOf(
         0xFF2AABEE.toInt(), 0xFF6C63FF.toInt(), 0xFF18A879.toInt(),
         0xFFFF8A45.toInt(), 0xFFE05283.toInt(), 0xFF202A35.toInt()
@@ -695,6 +761,14 @@ private fun SettingsScreen(
         item {
             Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp)) {
+                    Text("Стиль интерфейса", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FilterChip(selected = uiStyle == "ios", onClick = { onUiStyleChange("ios") }, label = { Text("iOS") })
+                        FilterChip(selected = uiStyle == "android", onClick = { onUiStyleChange("android") }, label = { Text("Android") })
+                    }
+                    Text(if (uiStyle == "ios") "Округлённые панели и карточки в стиле iOS." else "Более строгие поверхности и стандартные Android-формы.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Spacer(Modifier.height(12.dp))
                     Text("Оформление", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(5.dp))
                     Text("Выбери акцентный цвет приложения", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
@@ -737,6 +811,11 @@ private fun SettingsScreen(
                     Slider(value = messageFontSize, onValueChange = onMessageFontSizeChange, valueRange = 12f..20f)
                     Spacer(Modifier.height(8.dp))
                     Text("Фон переписки", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = { wallpaperPicker.launch(arrayOf("image/*")) }, shape = RoundedCornerShape(18.dp)) { Text("Выбрать свои обои") }
+                        if (chatWallpaperUri != null) TextButton(onClick = { onWallpaperUriChange(null) }) { Text("Сбросить") }
+                    }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         wallpaperPresets.forEach { colorValue ->
@@ -748,6 +827,15 @@ private fun SettingsScreen(
                                 if (chatWallpaperArgb == colorValue) Text("✓", color = if (colorValue == 0xFF18232D.toInt()) Color.White else Color.Black, fontWeight = FontWeight.Bold)
                             }
                         }
+                    }
+                    Text("Цвет моих сообщений", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        bubbleColors.forEach { colorValue -> Box(Modifier.size(28.dp).clip(CircleShape).background(Color(colorValue)).clickable { onMyBubbleChange(colorValue) }, contentAlignment = Alignment.Center) { if (myBubbleArgb == colorValue) Text("✓", color = Color.Black, fontSize = 11.sp) } }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("Цвет входящих сообщений", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        bubbleColors.forEach { colorValue -> Box(Modifier.size(28.dp).clip(CircleShape).background(Color(colorValue)).clickable { onOtherBubbleChange(colorValue) }, contentAlignment = Alignment.Center) { if (otherBubbleArgb == colorValue) Text("✓", color = Color.Black, fontSize = 11.sp) } }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Размер аватара", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
@@ -765,7 +853,7 @@ private fun SettingsScreen(
                     }
                     Slider(value = messageRadius, onValueChange = onMessageRadiusChange, valueRange = 8f..30f)
                     Spacer(Modifier.height(8.dp))
-                    Text("Предпросмотр: карточки меняют скругление, а текст и фон применяются в переписке.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Text("Обои, цвета сообщений и стиль интерфейса сохраняются на устройстве.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             }
         }
