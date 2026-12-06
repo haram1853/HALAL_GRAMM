@@ -468,6 +468,33 @@ private fun HalalGrammApp() {
 }
 
 @Composable
+private fun BiometricLockScreen(onUnlock: () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(28.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.size(112.dp).clip(RoundedCornerShape(36.dp)).background(MaterialTheme.colorScheme.surface),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("◎", color = MaterialTheme.colorScheme.primary, fontSize = 62.sp)
+            }
+            Spacer(Modifier.height(24.dp))
+            Text("HALAL GRAMM", color = MaterialTheme.colorScheme.onBackground, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text("Приложение заблокировано", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+            Spacer(Modifier.height(22.dp))
+            Button(onClick = onUnlock, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+                Text("Сканировать отпечаток")
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Содержимое чатов скрыто до подтверждения личности.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
 private fun Header(
     title: String,
     subtitle: String,
