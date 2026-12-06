@@ -63,7 +63,9 @@ private data class ChatPreview(
     val initials: String,
     val color: Color,
     val unread: Int = 0,
-    val chatId: Long? = null
+    val chatId: Long? = null,
+    val isArchived: Boolean = false,
+    val isPinned: Boolean = false
 )
 
 private data class LocalMessage(val text: String, val mine: Boolean)
@@ -83,6 +85,7 @@ private fun HalalGrammApp() {
     var selectedChat by remember { mutableStateOf<ChatPreview?>(null) }
     var showSearch by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
+    var chatFilter by remember { mutableStateOf("Все") }
     var authScreen by remember { mutableStateOf("none") }
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
@@ -251,12 +254,22 @@ private fun HalalGrammApp() {
                                     initials = item.title.take(1).ifBlank { "?" },
                                     color = Color((0xFF000000L or (item.title.hashCode().toLong() and 0x00FFFFFFL)).toLong()),
                                     unread = item.unreadCount,
-                                    chatId = item.id
+                                    chatId = item.id,
+                                    isArchived = item.isArchived,
+                                    isPinned = item.isPinned
                                 )
                             } else emptyList()
-                            val filtered = realChats.filter {
-                                it.title.contains(search, ignoreCase = true) ||
-                                    it.message.contains(search, ignoreCase = true)
+                            val filtered = realChats.filter { chat ->
+                                (when (chatFilter) {
+                                    "Архив" -> chat.isArchived
+                                    "Закреплённые" -> chat.isPinned && !chat.isArchived
+                                    else -> !chat.isArchived
+                                }) && (chat.title.contains(search, ignoreCase = true) || chat.message.contains(search, ignoreCase = true))
+                            }
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("Все", "Закреплённые", "Архив").forEach { filter ->
+                                    FilterChip(selected = chatFilter == filter, onClick = { chatFilter = filter }, label = { Text(filter) }, shape = RoundedCornerShape(18.dp))
+                                }
                             }
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
                                 items(filtered, key = { it.chatId ?: it.title.hashCode().toLong() }) { chat ->
@@ -398,7 +411,10 @@ private fun ChatRow(
             Spacer(Modifier.width(13.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(chat.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(chat.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                if (chat.isPinned) { Spacer(Modifier.width(5.dp)); Text("📌", fontSize = 11.sp) }
+            }
             Spacer(Modifier.height(4.dp))
             if (showPreviews) Text(chat.message, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
         }
