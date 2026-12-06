@@ -40,6 +40,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -222,16 +224,17 @@ private fun HalalGrammApp() {
         shapes = Shapes(small = RoundedCornerShape(22.dp), medium = RoundedCornerShape(26.dp), large = RoundedCornerShape(32.dp)),
         colorScheme = if (darkTheme) darkColorScheme(
             primary = accentColor,
-            background = Color(0xFF000000),
-            surface = Color(0xFF111111),
-            surfaceVariant = Color(0xFF242424),
+            background = Color(0xFF090B10),
+            surface = Color(0xC91B2029),
+            surfaceVariant = Color(0xA62C3440),
             onBackground = Color(0xFFEAF0F6),
             onSurface = Color(0xFFEAF0F6),
             onSurfaceVariant = Color(0xFFAAB7C4)
         ) else lightColorScheme(
             primary = accentColor,
             background = Canvas,
-            surface = Color.White,
+            surface = Color(0xDFFFFFFF),
+            surfaceVariant = Color(0xBFFFFFFF),
             onBackground = Ink,
             onSurface = Ink,
             onSurfaceVariant = Muted
@@ -293,8 +296,9 @@ private fun HalalGrammApp() {
             )
         } else {
             Scaffold(
-                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-                containerColor = MaterialTheme.colorScheme.background,
+                modifier = Modifier.fillMaxSize().safeDrawingPadding()
+                    .background(Brush.verticalGradient(listOf(Color(0xFF0A0D13), Color(0xFF111923), Color(0xFF080A0F)))),
+                containerColor = Color.Transparent,
                 floatingActionButton = {
                     if (tab == "Чаты") {
                         FloatingActionButton(
@@ -311,7 +315,9 @@ private fun HalalGrammApp() {
                         BoxWithConstraints(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 9.dp)
                                 .height(66.dp).clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant).padding(5.dp)
+                                .background(Color(0xA8222A35))
+                                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                                .padding(5.dp)
                         ) {
                             val segmentWidth = maxWidth / 4
                             val indicatorOffset by animateDpAsState(
@@ -321,7 +327,8 @@ private fun HalalGrammApp() {
                             )
                             Box(
                                 Modifier.offset(x = indicatorOffset).width(segmentWidth).fillMaxHeight()
-                                    .clip(CircleShape).background(accentColor)
+                                    .clip(CircleShape).background(accentColor.copy(alpha = 0.88f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
                             )
                             Row(Modifier.fillMaxSize()) {
                                 tabs.forEachIndexed { index, title ->
@@ -352,7 +359,8 @@ private fun HalalGrammApp() {
                     } else {
                         NavigationBar(
                             modifier = Modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
-                            containerColor = MaterialTheme.colorScheme.surface
+                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                            modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                         ) {
                             NavigationBarItem(selected = tab == "Чаты", onClick = { tab = "Чаты"; tdManager?.refreshChats() },
                                 icon = { Text("▤", fontSize = 21.sp) }, label = { Text("Чаты") })
@@ -599,7 +607,9 @@ private fun Header(
     onSearchClick: () -> Unit,
     onSearchChange: (String) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = cornerRadius.dp, bottomEnd = cornerRadius.dp)).background(MaterialTheme.colorScheme.surface)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = cornerRadius.dp, bottomEnd = cornerRadius.dp))
+        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
+        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(bottomStart = cornerRadius.dp, bottomEnd = cornerRadius.dp))) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -638,7 +648,8 @@ private fun ChatRow(
     onClick: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = rowSpacing.dp).animateContentSize(tween(200)).clip(RoundedCornerShape(cornerRadius.dp)).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = rowSpacing.dp).animateContentSize(tween(200)).clip(RoundedCornerShape(cornerRadius.dp)).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.62f))
+            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(cornerRadius.dp)).clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = if (compact) 9.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -716,7 +727,8 @@ private fun ChatScreen(
         }
     ) {
         Row(
-            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.76f))
+                .border(1.dp, Color.White.copy(alpha = 0.10f)).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("‹", Modifier.clickable(onClick = onBack).padding(horizontal = 10.dp), fontSize = 32.sp, color = accent)
@@ -776,7 +788,9 @@ private fun ChatScreen(
             }
         }
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = if (uiStyle == "ios") 26.dp else 16.dp, topEnd = if (uiStyle == "ios") 26.dp else 16.dp)).background(MaterialTheme.colorScheme.surface).padding(10.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = if (uiStyle == "ios") 26.dp else 16.dp, topEnd = if (uiStyle == "ios") 26.dp else 16.dp))
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(topStart = if (uiStyle == "ios") 26.dp else 16.dp, topEnd = if (uiStyle == "ios") 26.dp else 16.dp)).padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(
@@ -823,7 +837,8 @@ private fun ProfileScreen(profile: TelegramProfile?, telegramState: String, onSe
         item {
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.surface).padding(20.dp),
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.74f))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp)).padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 val path = profile?.avatarPath
