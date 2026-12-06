@@ -113,6 +113,7 @@ private fun HalalGrammApp() {
         } else if (selectedChat != null) {
             ChatScreen(
                 chat = selectedChat!!,
+                accent = accentColor,
                 messages = localMessages.getOrPut(selectedChat!!.title) {
                     mutableStateListOf(
                         LocalMessage("Это демонстрационный чат HALAL GRAMM.", false),
@@ -315,7 +316,7 @@ private fun ChatRow(
             Text(chat.time, color = Muted, fontSize = 11.sp)
             if (chat.unread > 0) {
                 Spacer(Modifier.height(6.dp))
-                Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Accent).padding(horizontal = 7.dp, vertical = 2.dp)) {
+                Box(Modifier.clip(RoundedCornerShape(20.dp)).background(accent).padding(horizontal = 7.dp, vertical = 2.dp)) {
                     Text(chat.unread.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
@@ -333,6 +334,7 @@ private fun Avatar(initials: String, color: Color) {
 @Composable
 private fun ChatScreen(
     chat: ChatPreview,
+    accent: Color,
     messages: List<LocalMessage>,
     onBack: () -> Unit,
     onSend: (String) -> Unit
@@ -351,7 +353,7 @@ private fun ChatScreen(
             Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("‹", Modifier.clickable(onClick = onBack).padding(horizontal = 10.dp), fontSize = 32.sp, color = Accent)
+            Text("‹", Modifier.clickable(onClick = onBack).padding(horizontal = 10.dp), fontSize = 32.sp, color = accent)
             Column(Modifier.weight(1f)) {
                 Text(chat.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text("Демонстрационный режим", color = Muted, fontSize = 12.sp)
