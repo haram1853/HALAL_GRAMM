@@ -19,14 +19,21 @@ data class TelegramChat(
     val isPinned: Boolean = false
 )
 
+data class TelegramMessage(val text: String, val mine: Boolean, val date: Int)
+data class TelegramProfile(val name: String, val username: String, val phone: String, val avatarPath: String? = null)
+
 class TdLibManager(
     context: Context,
     private val onState: (String) -> Unit,
     private val onChats: (List<TelegramChat>) -> Unit,
-    private val onError: (String) -> Unit
+    private val onError: (String) -> Unit,
+    private val onMessages: (Long, List<TelegramMessage>) -> Unit = { _, _ -> },
+    private val onProfile: (TelegramProfile) -> Unit = {}
 ) {
     private val appContext = context.applicationContext
     private val chats = ConcurrentHashMap<Long, TelegramChat>()
+    private val messageCache = ConcurrentHashMap<Long, MutableList<TelegramMessage>>()
+    @Volatile private var profilePhotoFileId: Int = 0
     @Volatile private var client: Client? = null
     @Volatile private var ready = false
     @Volatile private var initialized = false
@@ -141,6 +148,16 @@ class TdLibManager(
                 is TdApi.AuthorizationStateReady -> {
                     ready = true
                     setState("READY")
+                    client?.send(TdApi.GetMe()) { result ->
+                        if (result is TdApi.User) {
+                            val fullName = listOf(result.firstName, result.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Telegram" }
+                            val username = result.usernames?.activeUsernames?.firstOrNull() ?: result.username
+                            val photoId = result.profilePhoto?.small?.id ?: 0
+                            profilePhotoFileId = photoId
+                            onProfile(TelegramProfile(fullName, username ?: "", result.phoneNumber ?: ""))
+                            if (photoId != 0) client?.send(TdApi.DownloadFile(photoId, 16, 0, 0, true)) { }
+                        } else if (result is TdApi.Error) onError("Не удалось загрузить профиль (${result.code}): ${result.message}")
+                    }
                     client?.send(TdApi.LoadChats(null, 100)) { result ->
                         if (result is TdApi.Error && result.code != 404) {
                             onError("Не удалось загрузить список чатов (${result.code}): ${result.message}")
@@ -182,7 +199,28 @@ class TdLibManager(
                     publishChats()
                 }
             }
-            is TdApi.UpdateNewMessage -> updateLastMessage(update.message.chatId, update.message)
+            is TdApi.UpdateNewMessage -> {
+                updateLastMessage(update.message.chatId, update.message)
+                val list = messageCache.getOrPut(update.message.chatId) { mutableListOf() }
+                synchronized(list) {
+                    if (list.none { it.date == update.message.date && it.text == messagePreview(update.message) }) {
+                        list.add(TelegramMessage(messagePreview(update.message), update.message.isOutgoing, update.message.date))
+                        onMessages(update.message.chatId, list.toList())
+                    }
+                }
+            }
+            is TdApi.UpdateFile -> {
+                val file = update.file
+                if (file.id == profilePhotoFileId && file.local.isDownloadingCompleted && file.local.path.isNotBlank()) {
+                    client?.send(TdApi.GetMe()) { result ->
+                        if (result is TdApi.User) {
+                            val fullName = listOf(result.firstName, result.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Telegram" }
+                            val username = result.usernames?.activeUsernames?.firstOrNull() ?: result.username
+                            onProfile(TelegramProfile(fullName, username ?: "", result.phoneNumber ?: "", file.local.path))
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -250,6 +288,25 @@ class TdLibManager(
             if (result is TdApi.Error) {
                 setState("WAIT_PASSWORD")
                 onError("Ошибка пароля 2FA (${result.code}): ${result.message}")
+            }
+        }
+    }
+
+    fun loadMessages(chatId: Long) {
+        if (!ready) return
+        client?.send(TdApi.GetChatHistory(chatId, 0, 0, 60, false)) { result ->
+            if (result is TdApi.Messages) {
+                val mapped = result.messages.map { message ->
+                    TelegramMessage(messagePreview(message), message.isOutgoing, message.date)
+                }.reversed()
+                val list = messageCache.getOrPut(chatId) { mutableListOf() }
+                synchronized(list) {
+                    list.clear()
+                    list.addAll(mapped)
+                    onMessages(chatId, list.toList())
+                }
+            } else if (result is TdApi.Error) {
+                onError("Не удалось загрузить переписку (${result.code}): ${result.message}")
             }
         }
     }
