@@ -1,6 +1,7 @@
 package com.halalgramm.app
 
 import android.os.Bundle
+import android.widget.VideoView
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
@@ -25,6 +26,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -46,11 +48,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.snapshotFlow
 
 private val Ink = Color(0xFF17212B)
 private val Muted = Color(0xFF8493A2)
@@ -127,7 +134,7 @@ private data class ChatPreview(
     val avatarPath: String? = null
 )
 
-private data class LocalMessage(val text: String, val mine: Boolean)
+private data class LocalMessage(val id: Long, val text: String, val mine: Boolean, val mediaType: String, val filePath: String?)
 
 private val sampleChats = listOf(
     ChatPreview("Избранное", "Заметки и сохранённые сообщения", "10:42", "★", Color(0xFF6B9DE8)),
@@ -194,7 +201,7 @@ private fun HalalGrammApp() {
                 } },
                 onChats = { items -> Handler(Looper.getMainLooper()).post { telegramChats.clear(); telegramChats.addAll(items) } },
                 onError = { value -> Handler(Looper.getMainLooper()).post { telegramError = value } },
-                onMessages = { chatId, items -> Handler(Looper.getMainLooper()).post { chatMessages[chatId] = items.map { LocalMessage(it.text, it.mine) } } },
+                onMessages = { chatId, items -> Handler(Looper.getMainLooper()).post { chatMessages[chatId] = items.map { LocalMessage(it.id, it.text, it.mine, it.mediaType, it.filePath) } } },
                 onProfile = { value -> Handler(Looper.getMainLooper()).post { telegramProfile = value } },
                 onContacts = { value -> Handler(Looper.getMainLooper()).post { telegramContacts = value } }
             )
@@ -276,6 +283,7 @@ private fun HalalGrammApp() {
                 uiStyle = uiStyle,
                 messages = selectedChat!!.chatId?.let { chatMessages[it] } ?: emptyList(),
                 onBack = { selectedChat = null },
+                onLoadOlder = { selectedChat?.chatId?.let { tdManager?.loadOlderMessages(it) } },
                 onSend = { message ->
                     val id = selectedChat?.chatId
                     if (id != null) tdManager?.sendText(id, message)
@@ -638,9 +646,22 @@ private fun ChatScreen(
     uiStyle: String,
     messages: List<LocalMessage>,
     onBack: () -> Unit,
+    onLoadOlder: () -> Unit,
     onSend: (String) -> Unit
 ) {
     var draft by remember(chat.title) { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    var lastPaginationSize by remember(chat.chatId) { mutableIntStateOf(0) }
+    LaunchedEffect(listState, messages.size) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .distinctUntilChanged()
+            .collect { index ->
+                if (messages.size >= 50 && index >= messages.size - 4 && messages.size > lastPaginationSize) {
+                    lastPaginationSize = messages.size
+                    onLoadOlder()
+                }
+            }
+    }
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().background(MaterialTheme.colorScheme.background).pointerInput(onBack) {
             var totalDrag = 0f
@@ -661,18 +682,53 @@ private fun ChatScreen(
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().background(wallpaper)) {
-            Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Bottom) {
-            messages.forEach { message ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
-                    Surface(
-                        color = if (message.mine) myBubble else otherBubble,
-                        shape = RoundedCornerShape(if (uiStyle == "ios") maxOf(cornerRadius, 24f).dp else cornerRadius.dp),
-                        modifier = Modifier.widthIn(max = 300.dp).padding(vertical = 4.dp)
-                    ) {
-                        Text(message.text, Modifier.padding(horizontal = 13.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = messageFontSize.sp)
+            LazyColumn(
+                state = listState,
+                reverseLayout = true,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(messages.asReversed(), key = { it.id }) { message ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
+                        Surface(
+                            color = if (message.mediaType == "sticker") Color.Transparent else if (message.mine) myBubble else otherBubble,
+                            shape = RoundedCornerShape(if (uiStyle == "ios") maxOf(cornerRadius, 24f).dp else cornerRadius.dp),
+                            modifier = Modifier.widthIn(max = 300.dp)
+                        ) {
+                            Column(Modifier.padding(if (message.mediaType == "sticker") 2.dp else 9.dp)) {
+                                if (message.filePath != null && message.mediaType in listOf("photo", "sticker")) {
+                                    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, message.filePath) {
+                                        value = withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(message.filePath)?.asImageBitmap() }.getOrNull() }
+                                    }
+                                    val loaded = bitmap
+                                    if (loaded != null) Image(loaded, contentDescription = message.mediaType, modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp), contentScale = ContentScale.Fit)
+                                    else Text(if (message.mediaType == "sticker") "Загружаю стикер…" else "Загружаю фото…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else if (message.filePath != null && message.mediaType in listOf("video", "animation", "video_note")) {
+                                    AndroidView(
+                                        factory = { context -> VideoView(context).apply { setVideoPath(message.filePath); setOnPreparedListener { player -> player.isLooping = message.mediaType == "animation"; start() } } },
+                                        update = { view -> if (view.tag != message.filePath) { view.tag = message.filePath; view.setVideoPath(message.filePath); view.setOnPreparedListener { player -> player.isLooping = message.mediaType == "animation"; start() } } },
+                                        modifier = Modifier.fillMaxWidth().height(190.dp)
+                                    )
+                                } else if (message.mediaType != "text") {
+                                    Text(when(message.mediaType) {
+                                        "photo" -> "📷 Загружаю фото…"
+                                        "video" -> "🎥 Загружаю видео…"
+                                        "animation" -> "GIF загружается…"
+                                        "sticker" -> "Стикер загружается…"
+                                        "audio" -> "🎵 Аудио"
+                                        "voice" -> "🎤 Голосовое сообщение"
+                                        "document" -> "📎 Файл"
+                                        else -> "Вложение"
+                                    }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                                }
+                                if (message.text.isNotBlank() && (message.mediaType == "text" || !message.text.startsWith("📷") && !message.text.startsWith("🎥") && message.text != "GIF" && message.text != "Стикер")) {
+                                    Text(message.text, color = MaterialTheme.colorScheme.onSurface, fontSize = messageFontSize.sp)
+                                }
+                            }
+                        }
                     }
                 }
-            }
             }
         }
         Row(
