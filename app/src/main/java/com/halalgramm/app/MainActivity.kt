@@ -169,7 +169,6 @@ private fun HalalGrammApp() {
     var rowSpacing by remember { mutableFloatStateOf(preferences.getFloat("row_spacing", 5f)) }
     var messageRadius by remember { mutableFloatStateOf(preferences.getFloat("message_radius", 18f)) }
     var biometricEnabled by remember { mutableStateOf(preferences.getBoolean("biometric_enabled", false)) }
-    var chatWallpaperUri by remember { mutableStateOf(preferences.getString("chat_wallpaper_uri", null)) }
     var myBubbleArgb by remember { mutableIntStateOf(preferences.getInt("my_bubble", 0xFFD9FDD3.toInt())) }
     var otherBubbleArgb by remember { mutableIntStateOf(preferences.getInt("other_bubble", 0xFFFFFFFF.toInt())) }
     var uiStyle by remember { mutableStateOf(preferences.getString("ui_style", "ios") ?: "ios") }
@@ -272,7 +271,6 @@ private fun HalalGrammApp() {
                 cornerRadius = messageRadius,
                 messageFontSize = messageFontSize,
                 wallpaper = Color(chatWallpaperArgb),
-                wallpaperUri = chatWallpaperUri,
                 myBubble = Color(myBubbleArgb),
                 otherBubble = Color(otherBubbleArgb),
                 uiStyle = uiStyle,
@@ -468,11 +466,9 @@ private fun HalalGrammApp() {
                             messageRadius = messageRadius,
                             biometricEnabled = biometricEnabled,
                             uiStyle = uiStyle,
-                            chatWallpaperUri = chatWallpaperUri,
                             myBubbleArgb = myBubbleArgb,
                             otherBubbleArgb = otherBubbleArgb,
                             onUiStyleChange = { value -> uiStyle = value; preferences.edit().putString("ui_style", value).apply() },
-                            onWallpaperUriChange = { value -> chatWallpaperUri = value; preferences.edit().putString("chat_wallpaper_uri", value).apply() },
                             onMyBubbleChange = { value -> myBubbleArgb = value; preferences.edit().putInt("my_bubble", value).apply() },
                             onOtherBubbleChange = { value -> otherBubbleArgb = value; preferences.edit().putInt("other_bubble", value).apply() },
                             onAvatarSizeChange = { value -> avatarSize = value; preferences.edit().putFloat("avatar_size", value).apply() },
@@ -637,7 +633,6 @@ private fun ChatScreen(
     cornerRadius: Float,
     messageFontSize: Float,
     wallpaper: Color,
-    wallpaperUri: String?,
     myBubble: Color,
     otherBubble: Color,
     uiStyle: String,
@@ -646,10 +641,6 @@ private fun ChatScreen(
     onSend: (String) -> Unit
 ) {
     var draft by remember(chat.title) { mutableStateOf("") }
-    val context = LocalContext.current
-    val wallpaperBitmap = remember(wallpaperUri) {
-        wallpaperUri?.let { runCatching { context.contentResolver.openInputStream(Uri.parse(it))?.use { stream -> BitmapFactory.decodeStream(stream) }?.asImageBitmap() }.getOrNull() }
-    }
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().background(MaterialTheme.colorScheme.background).pointerInput(onBack) {
             var totalDrag = 0f
@@ -670,7 +661,6 @@ private fun ChatScreen(
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().background(wallpaper)) {
-            if (wallpaperBitmap != null) Image(wallpaperBitmap, contentDescription = "Обои переписки", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Bottom) {
             messages.forEach { message ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
@@ -737,11 +727,9 @@ private fun SettingsScreen(
     messageRadius: Float,
     biometricEnabled: Boolean,
     uiStyle: String,
-    chatWallpaperUri: String?,
     myBubbleArgb: Int,
     otherBubbleArgb: Int,
     onUiStyleChange: (String) -> Unit,
-    onWallpaperUriChange: (String?) -> Unit,
     onMyBubbleChange: (Int) -> Unit,
     onOtherBubbleChange: (Int) -> Unit,
     onAvatarSizeChange: (Float) -> Unit,
@@ -762,13 +750,6 @@ private fun SettingsScreen(
     telegramProfile: TelegramProfile?,
     onLogin: () -> Unit
 ) {
-    val context = LocalContext.current
-    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            onWallpaperUriChange(uri.toString())
-        }
-    }
     val bubbleColors = listOf(0xFFD9FDD3.toInt(), 0xFFBDE3FF.toInt(), 0xFFE7D9FF.toInt(), 0xFFFFE0B2.toInt(), 0xFFFFD8E5.toInt(), 0xFFFFFFFF.toInt(), 0xFF263746.toInt(), 0xFF353044.toInt())
     val presets = listOf(
         0xFF2AABEE.toInt(), 0xFF6C63FF.toInt(), 0xFF18A879.toInt(),
@@ -776,7 +757,7 @@ private fun SettingsScreen(
     )
     val wallpaperPresets = listOf(
         0xFFF4F7FA.toInt(), 0xFFEAF4F8.toInt(), 0xFFF4F0E8.toInt(),
-        0xFFEDE9F8.toInt(), 0xFF18232D.toInt()
+        0xFFEDE9F8.toInt(), 0xFF18232D.toInt(), 0xFF000000.toInt()
     )
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -888,11 +869,6 @@ private fun SettingsScreen(
                     Spacer(Modifier.height(8.dp))
                     Text("Фон переписки", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Button(onClick = { wallpaperPicker.launch(arrayOf("image/*")) }, shape = RoundedCornerShape(18.dp)) { Text("Выбрать свои обои") }
-                        if (chatWallpaperUri != null) TextButton(onClick = { onWallpaperUriChange(null) }) { Text("Сбросить") }
-                    }
-                    Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         wallpaperPresets.forEach { colorValue ->
                             Box(
