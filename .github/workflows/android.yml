@@ -35,6 +35,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Validate Telegram API credentials
+        env:
+          TG_API_ID: ${{ secrets.HALALGRAMM_TG_API_ID }}
+          TG_API_HASH: ${{ secrets.HALALGRAMM_TG_API_HASH }}
+        run: |
+          test -n "$TG_API_ID" || (echo "Missing HALALGRAMM_TG_API_ID secret" && exit 1)
+          test -n "$TG_API_HASH" || (echo "Missing HALALGRAMM_TG_API_HASH secret" && exit 1)
       - name: Build debug APK
         env:
           ORG_GRADLE_PROJECT_HALALGRAMM_TG_API_ID: ${{ secrets.HALALGRAMM_TG_API_ID }}
