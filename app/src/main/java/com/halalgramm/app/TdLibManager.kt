@@ -72,6 +72,7 @@ class TdLibManager(
                     client?.send(parameters) { result ->
                         if (result is TdApi.Error) {
                             initialized = false
+                            onState("INIT_FAILED")
                             onError("Telegram не принял параметры (${result.code}): ${result.message}")
                         }
                     }
@@ -138,6 +139,7 @@ class TdLibManager(
         activeClient.send(TdApi.SetAuthenticationPhoneNumber(normalized, null)) { result ->
             if (result is TdApi.Error) {
                 onError("Telegram отклонил номер (${result.code}): ${result.message}")
+                if (result.code == 401) onState("INIT_FAILED")
             }
         }
     }
