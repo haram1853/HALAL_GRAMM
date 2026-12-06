@@ -77,6 +77,7 @@ private fun HalalGrammApp() {
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("halalgramm_ui", Context.MODE_PRIVATE) }
     var accentArgb by remember { mutableIntStateOf(preferences.getInt("accent", 0xFF2AABEE.toInt())) }
+    var darkTheme by remember { mutableStateOf(preferences.getBoolean("dark_theme", false)) }
     var compactChats by remember { mutableStateOf(preferences.getBoolean("compact_chats", false)) }
     var showAvatars by remember { mutableStateOf(preferences.getBoolean("show_avatars", true)) }
     var showPreviews by remember { mutableStateOf(preferences.getBoolean("show_previews", true)) }
@@ -84,12 +85,20 @@ private fun HalalGrammApp() {
     val localMessages = remember { mutableStateMapOf<String, MutableList<LocalMessage>>() }
 
     MaterialTheme(
-        colorScheme = lightColorScheme(
+        colorScheme = if (darkTheme) darkColorScheme(
+            primary = accentColor,
+            background = Color(0xFF101820),
+            surface = Color(0xFF18232D),
+            onBackground = Color(0xFFEAF0F6),
+            onSurface = Color(0xFFEAF0F6),
+            onSurfaceVariant = Color(0xFFAAB7C4)
+        ) else lightColorScheme(
             primary = accentColor,
             background = Canvas,
             surface = Color.White,
             onBackground = Ink,
-            onSurface = Ink
+            onSurface = Ink,
+            onSurfaceVariant = Muted
         )
     ) {
         BackHandler(enabled = authScreen != "none" || selectedChat != null) {
@@ -129,7 +138,7 @@ private fun HalalGrammApp() {
         } else {
             Scaffold(
                 modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-                containerColor = Canvas,
+                containerColor = MaterialTheme.colorScheme.background,
                 floatingActionButton = {
                     if (tab == "Чаты") {
                         FloatingActionButton(
@@ -140,7 +149,7 @@ private fun HalalGrammApp() {
                     }
                 },
                 bottomBar = {
-                    NavigationBar(containerColor = Color.White) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                         NavigationBarItem(
                             selected = tab == "Чаты",
                             onClick = { tab = "Чаты" },
@@ -205,7 +214,7 @@ private fun HalalGrammApp() {
                             Text(
                                 "Все чаты",
                                 Modifier.padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 12.dp),
-                                color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                             )
                             val filtered = sampleChats.filter {
                                 it.title.contains(search, ignoreCase = true) ||
@@ -222,14 +231,14 @@ private fun HalalGrammApp() {
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)) {
                                 items(sampleContacts) { name ->
                                     Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).clickable {
+                                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).clickable {
                                             selectedChat = ChatPreview(name, "Локальный демонстрационный диалог", "сейчас", name.take(1), Accent)
                                         }.padding(horizontal = 16.dp, vertical = 15.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Avatar(name.take(1), accentColor)
                                         Spacer(Modifier.width(14.dp))
-                                        Text(name, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                        Text(name, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                                     }
                                     HorizontalDivider(color = Color(0xFFEFF2F5), modifier = Modifier.padding(start = 86.dp))
                                 }
@@ -237,10 +246,12 @@ private fun HalalGrammApp() {
                         }
                         else -> SettingsScreen(
                             accentArgb = accentArgb,
+                            darkTheme = darkTheme,
                             compactChats = compactChats,
                             showAvatars = showAvatars,
                             showPreviews = showPreviews,
                             onAccentChange = { value -> accentArgb = value; preferences.edit().putInt("accent", value).apply() },
+                            onDarkThemeChange = { value -> darkTheme = value; preferences.edit().putBoolean("dark_theme", value).apply() },
                             onCompactChange = { value -> compactChats = value; preferences.edit().putBoolean("compact_chats", value).apply() },
                             onAvatarsChange = { value -> showAvatars = value; preferences.edit().putBoolean("show_avatars", value).apply() },
                             onPreviewsChange = { value -> showPreviews = value; preferences.edit().putBoolean("show_previews", value).apply() },
@@ -341,7 +352,7 @@ private fun ChatScreen(
 ) {
     var draft by remember(chat.title) { mutableStateOf("") }
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().background(Canvas).pointerInput(onBack) {
+        Modifier.fillMaxSize().safeDrawingPadding().background(MaterialTheme.colorScheme.background).pointerInput(onBack) {
             var totalDrag = 0f
             detectHorizontalDragGestures(
                 onHorizontalDrag = { _, amount -> totalDrag += amount },
@@ -363,7 +374,7 @@ private fun ChatScreen(
             messages.forEach { message ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
                     Surface(
-                        color = if (message.mine) Color(0xFFD9FDD3) else Color.White,
+                        color = if (message.mine) Color(0xFFD9FDD3) else MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.widthIn(max = 300.dp).padding(vertical = 4.dp)
                     ) {
@@ -395,10 +406,12 @@ private fun ChatScreen(
 @Composable
 private fun SettingsScreen(
     accentArgb: Int,
+    darkTheme: Boolean,
     compactChats: Boolean,
     showAvatars: Boolean,
     showPreviews: Boolean,
     onAccentChange: (Int) -> Unit,
+    onDarkThemeChange: (Boolean) -> Unit,
     onCompactChange: (Boolean) -> Unit,
     onAvatarsChange: (Boolean) -> Unit,
     onPreviewsChange: (Boolean) -> Unit,
@@ -414,7 +427,7 @@ private fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Surface(color = Color.White, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp)) {
                     Text("Аккаунт Telegram", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
