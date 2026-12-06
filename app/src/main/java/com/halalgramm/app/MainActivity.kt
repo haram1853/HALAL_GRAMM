@@ -101,6 +101,7 @@ class MainActivity : FragmentActivity() {
             layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         isAppLocked = getSharedPreferences("halalgramm_ui", Context.MODE_PRIVATE).getBoolean("biometric_enabled", false)
+        if (isAppLocked) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         setContent { HalalGrammApp() }
     }
 }
@@ -287,7 +288,7 @@ private fun HalalGrammApp() {
                 },
                 bottomBar = {
                     NavigationBar(
-                        modifier = Modifier.clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)),
+                        modifier = Modifier.clip(RoundedCornerShape(topStart = if (uiStyle == "ios") 30.dp else 16.dp, topEnd = if (uiStyle == "ios") 30.dp else 16.dp)),
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
                         NavigationBarItem(
@@ -344,7 +345,7 @@ private fun HalalGrammApp() {
                             else -> "Твои разговоры. Твой стиль."
                         },
                         showSearch = tab == "Чаты",
-                        cornerRadius = cornerRadius,
+                        cornerRadius = if (uiStyle == "ios") maxOf(cornerRadius, 28f) else minOf(cornerRadius, 18f),
                         searching = showSearch,
                         search = search,
                         onSearchClick = { showSearch = !showSearch; search = "" },
@@ -385,7 +386,7 @@ private fun HalalGrammApp() {
                             }
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
                                 items(filtered, key = { it.chatId ?: it.title.hashCode().toLong() }) { chat ->
-                                    ChatRow(chat, compactChats, showAvatars, showPreviews, accentColor, cornerRadius, avatarSize, rowSpacing) {
+                                    ChatRow(chat, compactChats, showAvatars, showPreviews, accentColor, if (uiStyle == "ios") maxOf(cornerRadius, 26f) else minOf(cornerRadius, 16f), avatarSize, rowSpacing) {
                                         selectedChat = chat
                                         chat.chatId?.let { tdManager?.loadMessages(it) }
                                     }
@@ -403,7 +404,7 @@ private fun HalalGrammApp() {
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)) {
                                 items(sampleContacts) { name ->
                                     Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).clickable {
+                                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp) .clip(RoundedCornerShape(if (uiStyle == "ios") 24.dp else 12.dp)).background(MaterialTheme.colorScheme.surface).clickable {
                                             selectedChat = ChatPreview(name, "Локальный демонстрационный диалог", "сейчас", name.take(1), Accent)
                                         }.padding(horizontal = 16.dp, vertical = 15.dp),
                                         verticalAlignment = Alignment.CenterVertically
@@ -442,11 +443,20 @@ private fun HalalGrammApp() {
                             onMessageRadiusChange = { value -> messageRadius = value; preferences.edit().putFloat("message_radius", value).apply() },
                             onBiometricClick = {
                                 (context as? MainActivity)?.enrollBiometric(
-                                    onSuccess = { biometricEnabled = true; preferences.edit().putBoolean("biometric_enabled", true).apply() },
+                                    onSuccess = {
+                                        biometricEnabled = true
+                                        preferences.edit().putBoolean("biometric_enabled", true).apply()
+                                        (context as? MainActivity)?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                                    },
                                     onError = { telegramError = it }
                                 )
                             },
-                            onBiometricDisable = { biometricEnabled = false; preferences.edit().putBoolean("biometric_enabled", false).apply() },
+                            onBiometricDisable = {
+                                biometricEnabled = false
+                                preferences.edit().putBoolean("biometric_enabled", false).apply()
+                                (context as? MainActivity)?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                                (context as? MainActivity)?.isAppLocked = false
+                            },
                             onCornerRadiusChange = { value -> cornerRadius = value; preferences.edit().putFloat("corner_radius", value).apply() },
                             onMessageFontSizeChange = { value -> messageFontSize = value; preferences.edit().putFloat("message_font_size", value).apply() },
                             onChatWallpaperChange = { value -> chatWallpaperArgb = value; preferences.edit().putInt("chat_wallpaper", value).apply() },
@@ -643,13 +653,13 @@ private fun ChatScreen(
             OutlinedTextField(
                 value = draft, onValueChange = { draft = it },
                 modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") },
-                shape = RoundedCornerShape(24.dp), maxLines = 4
+                shape = RoundedCornerShape(if (uiStyle == "ios") 28.dp else 16.dp), maxLines = 4
             )
             Spacer(Modifier.width(8.dp))
             Button(
                 onClick = { val value = draft.trim(); if (value.isNotEmpty()) { onSend(value); draft = "" } },
                 enabled = draft.isNotBlank(),
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(if (uiStyle == "ios") 26.dp else 14.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
             ) { Text("➤") }
         }
