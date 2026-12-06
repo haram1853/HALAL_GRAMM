@@ -1,6 +1,7 @@
 package com.halalgramm.app
 
 import android.os.Bundle
+import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import androidx.core.view.WindowCompat
@@ -9,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -28,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -102,7 +105,8 @@ private fun HalalGrammApp() {
     var showAvatars by remember { mutableStateOf(preferences.getBoolean("show_avatars", true)) }
     var showPreviews by remember { mutableStateOf(preferences.getBoolean("show_previews", true)) }
     val accentColor = Color(accentArgb)
-    val localMessages = remember { mutableStateMapOf<String, MutableList<LocalMessage>>() }
+    val chatMessages = remember { mutableStateMapOf<Long, List<LocalMessage>>() }
+    var telegramProfile by remember { mutableStateOf<TelegramProfile?>(null) }
 
     MaterialTheme(
         colorScheme = if (darkTheme) darkColorScheme(
@@ -153,16 +157,12 @@ private fun HalalGrammApp() {
             ChatScreen(
                 chat = selectedChat!!,
                 accent = accentColor,
-                messages = localMessages.getOrPut(selectedChat!!.title) {
-                    mutableStateListOf(
-                        LocalMessage("Это демонстрационный чат HALAL GRAMM.", false),
-                        LocalMessage("Здесь появится переписка после подключения Telegram.", false)
-                    )
-                },
+                messages = selectedChat!!.chatId?.let { chatMessages[it] } ?: emptyList(),
                 onBack = { selectedChat = null },
                 onSend = { message ->
-                    localMessages.getOrPut(selectedChat!!.title) { mutableStateListOf() }
-                        .add(LocalMessage(message, true))
+                    val id = selectedChat?.chatId
+                    if (id != null) tdManager?.sendText(id, message)
+                    else telegramError = "Этот диалог не связан с Telegram."
                 }
             )
         } else {
@@ -273,7 +273,10 @@ private fun HalalGrammApp() {
                             }
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
                                 items(filtered, key = { it.chatId ?: it.title.hashCode().toLong() }) { chat ->
-                                    ChatRow(chat, compactChats, showAvatars, showPreviews, accentColor) { selectedChat = chat }
+                                    ChatRow(chat, compactChats, showAvatars, showPreviews, accentColor) {
+                                        selectedChat = chat
+                                        chat.chatId?.let { tdManager?.loadMessages(it) }
+                                    }
                                 }
                                 if (filtered.isEmpty()) item {
                                     if (telegramState == "READY") {
@@ -314,6 +317,7 @@ private fun HalalGrammApp() {
                             onPreviewsChange = { value -> showPreviews = value; preferences.edit().putBoolean("show_previews", value).apply() },
                             telegramState = telegramState,
                             telegramError = telegramError,
+                            telegramProfile = telegramProfile,
                             onLogin = {
                 telegramError = ""
                 val existing = tdManager
@@ -335,7 +339,11 @@ private fun HalalGrammApp() {
                             telegramChats.clear()
                             telegramChats.addAll(items)
                         } },
-                        onError = { value -> Handler(Looper.getMainLooper()).post { telegramError = value } }
+                        onError = { value -> Handler(Looper.getMainLooper()).post { telegramError = value } },
+                        onMessages = { chatId, items -> Handler(Looper.getMainLooper()).post {
+                            chatMessages[chatId] = items.map { LocalMessage(it.text, it.mine) }
+                        } },
+                        onProfile = { value -> Handler(Looper.getMainLooper()).post { telegramProfile = value } }
                     )
                 } else {
                     authScreen = when (telegramState) {
@@ -462,7 +470,7 @@ private fun ChatScreen(
             Text("‹", Modifier.clickable(onClick = onBack).padding(horizontal = 10.dp), fontSize = 32.sp, color = accent)
             Column(Modifier.weight(1f)) {
                 Text(chat.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text("Демонстрационный режим", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text("Telegram • переписка", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.Bottom) {
@@ -529,6 +537,7 @@ private fun SettingsScreen(
     onPreviewsChange: (Boolean) -> Unit,
     telegramState: String,
     telegramError: String,
+    telegramProfile: TelegramProfile?,
     onLogin: () -> Unit
 ) {
     val presets = listOf(
@@ -545,7 +554,27 @@ private fun SettingsScreen(
                 Column(Modifier.padding(18.dp)) {
                     Text("Аккаунт Telegram", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
-                    Text("Подключи свой Telegram, чтобы загружать настоящие диалоги.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                    if (telegramProfile != null) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val avatarBitmap = remember(telegramProfile.avatarPath) {
+                                telegramProfile.avatarPath?.let { path -> BitmapFactory.decodeFile(path)?.asImageBitmap() }
+                            }
+                            if (avatarBitmap != null) {
+                                Image(avatarBitmap, contentDescription = "Аватар профиля", modifier = Modifier.size(68.dp).clip(CircleShape))
+                            } else {
+                                Avatar(telegramProfile.name.take(1).ifBlank { "?" }, Color(0xFF2AABEE))
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column {
+                                Text(telegramProfile.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                Text(if (telegramProfile.username.isNotBlank()) "@${telegramProfile.username}" else "Без username", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                                Text(if (telegramProfile.phone.isNotBlank()) "+${telegramProfile.phone}" else "Номер скрыт", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            }
+                        }
+                    } else {
+                        Text("Подключи свой Telegram, чтобы загрузить профиль и диалоги.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text("Состояние: ${telegramStateLabel(telegramState)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     if (telegramError.isNotBlank()) {
