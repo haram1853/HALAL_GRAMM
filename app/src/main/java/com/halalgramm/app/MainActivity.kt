@@ -310,7 +310,7 @@ private fun ChatRow(
     onClick: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = if (compact) 9.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -319,12 +319,12 @@ private fun ChatRow(
             Spacer(Modifier.width(13.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(chat.title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(chat.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
-            if (showPreviews) Text(chat.message, color = Muted, fontSize = 13.sp, maxLines = 1)
+            if (showPreviews) Text(chat.message, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(chat.time, color = Muted, fontSize = 11.sp)
+            Text(chat.time, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             if (chat.unread > 0) {
                 Spacer(Modifier.height(6.dp))
                 Box(Modifier.clip(RoundedCornerShape(20.dp)).background(accent).padding(horizontal = 7.dp, vertical = 2.dp)) {
@@ -361,13 +361,13 @@ private fun ChatScreen(
         }
     ) {
         Row(
-            Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("‹", Modifier.clickable(onClick = onBack).padding(horizontal = 10.dp), fontSize = 32.sp, color = accent)
             Column(Modifier.weight(1f)) {
-                Text(chat.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text("Демонстрационный режим", color = Muted, fontSize = 12.sp)
+                Text(chat.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("Демонстрационный режим", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.Bottom) {
@@ -378,13 +378,13 @@ private fun ChatScreen(
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.widthIn(max = 300.dp).padding(vertical = 4.dp)
                     ) {
-                        Text(message.text, Modifier.padding(horizontal = 13.dp, vertical = 10.dp), color = Ink, fontSize = 14.sp)
+                        Text(message.text, Modifier.padding(horizontal = 13.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
                     }
                 }
             }
         }
         Row(
-            Modifier.fillMaxWidth().background(Color.White).padding(10.dp),
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(
@@ -429,22 +429,24 @@ private fun SettingsScreen(
         item {
             Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp)) {
-                    Text("Аккаунт Telegram", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("Аккаунт Telegram", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
-                    Text("Подключи свой Telegram, чтобы загружать настоящие диалоги.", color = Muted, fontSize = 13.sp)
+                    Text("Подключи свой Telegram, чтобы загружать настоящие диалоги.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                     Spacer(Modifier.height(14.dp))
                     Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) { Text("Войти в Telegram") }
                     Spacer(Modifier.height(4.dp))
-                    Text("Авторизация TDLib ещё подключается. Сейчас вход не отправляет код.", color = Muted, fontSize = 11.sp)
+                    Text("Авторизация TDLib ещё подключается. Сейчас вход не отправляет код.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             }
         }
         item {
             Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp)) {
-                    Text("Оформление", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("Оформление", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(5.dp))
-                    Text("Выбери акцентный цвет приложения", color = Muted, fontSize = 13.sp)
+                    Text("Выбери акцентный цвет приложения", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                    PreferenceSwitch("Тёмная тема", "Включить тёмное оформление приложения", darkTheme, onDarkThemeChange)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f))
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         presets.forEach { colorValue ->
@@ -459,14 +461,14 @@ private fun SettingsScreen(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("Цвет сохраняется на устройстве.", color = Muted, fontSize = 11.sp)
+                    Text("Цвет сохраняется на устройстве.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             }
         }
         item {
-            Surface(color = Color.White, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
-                    Text("Список чатов", Modifier.padding(top = 10.dp, bottom = 8.dp), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("Список чатов", Modifier.padding(top = 10.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     PreferenceSwitch("Компактный список", "Больше диалогов помещается на экране", compactChats, onCompactChange)
                     HorizontalDivider(color = Color(0xFFEFF2F5))
                     PreferenceSwitch("Показывать аватары", "Круглые изображения рядом с чатами", showAvatars, onAvatarsChange)
@@ -476,12 +478,12 @@ private fun SettingsScreen(
             }
         }
         item {
-            Surface(color = Color.White, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp)) {
-                    Text("О приложении", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("О приложении", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(Modifier.height(6.dp))
-                    Text("HALAL GRAMM • ранняя версия 0.2.0", color = Muted, fontSize = 13.sp)
-                    Text("Настройки интерфейса и тема сохраняются после перезапуска.", color = Muted, fontSize = 12.sp)
+                    Text("HALAL GRAMM • ранняя версия 0.2.0", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                    Text("Настройки интерфейса и тема сохраняются после перезапуска.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
         }
@@ -500,8 +502,8 @@ private fun PreferenceSwitch(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(description, color = Muted, fontSize = 11.sp)
+            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
@@ -518,16 +520,16 @@ private fun AuthScreen(
     onBack: () -> Unit,
     onFinish: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().safeDrawingPadding().background(Color.White).padding(horizontal = 24.dp, vertical = 20.dp)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().background(MaterialTheme.colorScheme.surface).padding(horizontal = 24.dp, vertical = 20.dp)) {
         Text("‹ Назад", Modifier.clickable(onClick = onBack), color = Accent, fontSize = 16.sp)
         Spacer(Modifier.height(42.dp))
-        Text("HALAL GRAMM", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("HALAL GRAMM", color = MaterialTheme.colorScheme.onSurface, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
         when (screen) {
             "phone" -> {
-                Text("Вход по номеру", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                Text("Вход по номеру", color = MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
-                Text("Это пока макет экрана. Код Telegram здесь не отправляется.", color = Muted)
+                Text("Это пока макет экрана. Код Telegram здесь не отправляется.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(20.dp))
                 OutlinedTextField(
                     value = phone, onValueChange = onPhoneChange,
@@ -540,9 +542,9 @@ private fun AuthScreen(
                 }
             }
             "code" -> {
-                Text("Подтверждение", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                Text("Подтверждение", color = MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
-                Text("Поле подготовлено для будущего кода подтверждения. Реальная проверка ещё не подключена.", color = Muted)
+                Text("Поле подготовлено для будущего кода подтверждения. Реальная проверка ещё не подключена.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(20.dp))
                 OutlinedTextField(
                     value = code, onValueChange = onCodeChange,
@@ -555,8 +557,8 @@ private fun AuthScreen(
                 }
             }
             else -> {
-                Text("Экран подготовлен", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                Text("Реальная авторизация будет доступна после интеграции TDLib.", color = Muted)
+                Text("Экран подготовлен", color = MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                Text("Реальная авторизация будет доступна после интеграции TDLib.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(16.dp))
                 Button(onClick = onFinish, modifier = Modifier.fillMaxWidth()) { Text("Готово") }
             }
@@ -567,8 +569,8 @@ private fun AuthScreen(
 @Composable
 private fun EmptyState(title: String, subtitle: String) {
     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+        Text(title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
         Spacer(Modifier.height(6.dp))
-        Text(subtitle, color = Muted, fontSize = 13.sp)
+        Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
     }
 }
