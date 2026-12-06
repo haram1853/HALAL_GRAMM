@@ -27,20 +27,19 @@ class TdLibManager(
         if (apiId <= 0 || apiHash.isBlank()) {
             onState("MISSING_CREDENTIALS")
             onError("В APK не попали Telegram API ID/API Hash. Проверь GitHub Secrets и пересобери APK.")
-            return
-        }
-
-        try {
-            System.loadLibrary("tdjni")
-            client = Client.create(
-                { update -> handleUpdate(update) },
-                { error -> onError("TDLib: ${error.message ?: "неизвестная ошибка"}") },
-                { error -> onError("TDLib: ${error.message ?: "ошибка сети"}") }
-            )
-            onState("CONNECTING")
-        } catch (error: Throwable) {
-            onState("INIT_FAILED")
-            onError("Не удалось запустить TDLib: ${error.message ?: error.javaClass.simpleName}")
+        } else {
+            try {
+                System.loadLibrary("tdjni")
+                client = Client.create(
+                    { update -> handleUpdate(update) },
+                    { error -> onError("TDLib: ${error.message ?: "неизвестная ошибка"}") },
+                    { error -> onError("TDLib: ${error.message ?: "ошибка сети"}") }
+                )
+                onState("CONNECTING")
+            } catch (error: Throwable) {
+                onState("INIT_FAILED")
+                onError("Не удалось запустить TDLib: ${error.message ?: error.javaClass.simpleName}")
+            }
         }
     }
 
