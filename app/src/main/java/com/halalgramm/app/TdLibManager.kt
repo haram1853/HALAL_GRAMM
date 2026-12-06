@@ -162,13 +162,6 @@ class TdLibManager(
                     publishChats()
                 }
             }
-            is TdApi.UpdateChatUnreadCount -> {
-                val old = chats[update.chatId]
-                if (old != null) {
-                    chats[update.chatId] = old.copy(unreadCount = update.unreadCount)
-                    publishChats()
-                }
-            }
             is TdApi.UpdateChatLastMessage -> updateLastMessage(update.chatId, update.lastMessage)
             is TdApi.UpdateNewMessage -> updateLastMessage(update.message.chatId, update.message)
         }
