@@ -995,39 +995,11 @@ private fun SettingsScreen(
                     Text("DNS-серверы", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     OutlinedTextField(value = dnsPrimary, onValueChange = { dnsPrimary = it }, label = { Text("Основной DNS") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = dnsBackup, onValueChange = { dnsBackup = it }, label = { Text("Резервный DNS") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("Пример: 8.8.8.8 и 8.8.4.4. Android не позволяет обычному приложению менять системный DNS только для себя. Для применения DNS открой системные настройки сети и настрой его там.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Text("Пример Google DNS: 8.8.8.8 и 8.8.4.4. Приложение не меняет системный DNS автоматически. Настрой его в параметрах сети Android.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     OutlinedButton(onClick = {
-                        try { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
+                        try { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
                         catch (_: Exception) { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Открыть настройки сети Android") }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f))
-                    Text("MTProto Proxy", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    OutlinedTextField(value = proxyHost, onValueChange = { proxyHost = it }, label = { Text("Сервер / IP") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = proxyPort, onValueChange = { proxyPort = it.filter(Char::isDigit).take(5) }, label = { Text("Порт") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = proxySecret, onValueChange = { proxySecret = it }, label = { Text("Секрет MTProto") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Button(onClick = {
-                        tdManager?.addMtprotoProxy(proxyHost, proxyPort, proxySecret) { result ->
-                            Handler(Looper.getMainLooper()).post { networkMessage = result }
-                        } ?: run { networkMessage = "Сначала запусти подключение Telegram." }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Добавить и включить прокси") }
-                    OutlinedButton(onClick = {
-                        tdManager?.disableProxy { result -> Handler(Looper.getMainLooper()).post { networkMessage = result } }
-                            ?: run { networkMessage = "TDLib ещё не запущена." }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Отключить прокси") }
-                    if (networkMessage.isNotBlank()) Text(networkMessage, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
-                    Text("Прокси должен быть предоставлен доверенным источником. Не публикуй секрет.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                }
-            }
-        }
-        item {
-            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp)) {
-                    Text("Защита приложения", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    Text(if (biometricEnabled) "Защита включена: при возвращении в приложение потребуется подтверждение." else "Используй отпечаток пальца или системную блокировку Android.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                    Spacer(Modifier.height(10.dp))
-                    if (biometricEnabled) OutlinedButton(onClick = onBiometricDisable, modifier = Modifier.fillMaxWidth()) { Text("Отключить биометрию") }
-                    else Button(onClick = onBiometricClick, modifier = Modifier.fillMaxWidth()) { Text("Включить биометрию") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Открыть настройки Wi-Fi") }
                 }
             }
         }
