@@ -21,6 +21,7 @@ data class TelegramChat(
 )
 
 data class TelegramMessage(val text: String, val mine: Boolean, val date: Int)
+data class TelegramContact(val userId: Int, val name: String, val username: String, val phone: String)
 data class TelegramProfile(val name: String, val username: String, val phone: String, val avatarPath: String? = null)
 
 class TdLibManager(
@@ -29,7 +30,8 @@ class TdLibManager(
     private val onChats: (List<TelegramChat>) -> Unit,
     private val onError: (String) -> Unit,
     private val onMessages: (Long, List<TelegramMessage>) -> Unit = { _, _ -> },
-    private val onProfile: (TelegramProfile) -> Unit = {}
+    private val onProfile: (TelegramProfile) -> Unit = {},
+    private val onContacts: (List<TelegramContact>) -> Unit = {}
 ) {
     private val appContext = context.applicationContext
     private val chats = ConcurrentHashMap<Long, TelegramChat>()
@@ -90,11 +92,7 @@ class TdLibManager(
 
     private fun putChat(chat: TdApi.Chat) {
         val last = chat.lastMessage
-        val photoId = chat.photo?.small?.id ?: 0
-        if (photoId != 0) {
-            photoFiles[photoId] = chat.id
-            client?.send(TdApi.DownloadFile(photoId, 16, 0, 0, true)) { }
-        }
+        val existingAvatar = chats[chat.id]?.avatarPath
         chats[chat.id] = TelegramChat(
             id = chat.id,
             title = chat.title,
@@ -103,10 +101,74 @@ class TdLibManager(
             lastMessageDate = last?.date ?: 0,
             isArchived = chat.positions.any { it.list is TdApi.ChatListArchive },
             isPinned = chat.positions.any { it.list is TdApi.ChatListMain && it.isPinned },
-            avatarPath = chats[chat.id]?.avatarPath
+            avatarPath = existingAvatar
         )
+        val photoId = chat.photo?.small?.id ?: 0
+        if (photoId != 0) downloadChatPhoto(chat.id, photoId)
         checkMembership(chat)
         publishChats()
+    }
+
+    private fun downloadChatPhoto(chatId: Long, fileId: Int) {
+        photoFiles[fileId] = chatId
+        client?.send(TdApi.DownloadFile(fileId, 16, 0, 0, true)) { result ->
+            if (result is TdApi.File && result.local.isDownloadingCompleted && result.local.path.isNotBlank()) {
+                applyChatAvatar(chatId, result.local.path)
+            }
+        }
+    }
+
+    private fun applyChatAvatar(chatId: Long, path: String) {
+        val old = chats[chatId] ?: return
+        if (old.avatarPath != path) {
+            chats[chatId] = old.copy(avatarPath = path)
+            publishChats()
+        }
+    }
+
+    fun refreshChats() {
+        if (!ready) return
+        client?.send(TdApi.LoadChats(null, 100)) { result ->
+            if (result is TdApi.Error && result.code != 404) onError("Не удалось обновить чаты (${result.code}): ${result.message}")
+        }
+        client?.send(TdApi.LoadChats(TdApi.ChatListArchive(), 100)) { result ->
+            if (result is TdApi.Error && result.code != 404) onError("Не удалось обновить архив (${result.code}): ${result.message}")
+        }
+        loadContacts()
+    }
+
+    fun loadContacts() {
+        if (!ready) return
+        client?.send(TdApi.GetContacts()) { result ->
+            if (result is TdApi.Users) {
+                val contacts = result.users.map { user ->
+                    TelegramContact(
+                        userId = user.id,
+                        name = listOf(user.firstName, user.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Пользователь Telegram" },
+                        username = user.usernames?.activeUsernames?.firstOrNull() ?: "",
+                        phone = user.phoneNumber ?: ""
+                    )
+                }.sortedBy { it.name.lowercase(Locale.getDefault()) }
+                onContacts(contacts)
+            } else if (result is TdApi.Error) {
+                onError("Не удалось загрузить контакты (${result.code}): ${result.message}")
+            }
+        }
+    }
+
+    fun openContact(userId: Int, onReady: (Long) -> Unit) {
+        if (!ready) {
+            onError("Подключение к Telegram ещё не готово.")
+            return
+        }
+        client?.send(TdApi.CreatePrivateChat(userId, false)) { result ->
+            if (result is TdApi.Chat) {
+                putChat(result)
+                onReady(result.id)
+            } else if (result is TdApi.Error) {
+                onError("Не удалось открыть диалог (${result.code}): ${result.message}")
+            }
+        }
     }
 
     private fun checkMembership(chat: TdApi.Chat) {
@@ -199,6 +261,7 @@ class TdLibManager(
                     client?.send(TdApi.LoadChats(TdApi.ChatListArchive(), 100)) { result ->
                         if (result is TdApi.Error && result.code != 404) onError("Не удалось загрузить архив (${result.code}): ${result.message}")
                     }
+                    loadContacts()
                 }
                 is TdApi.AuthorizationStateClosing -> {
                     ready = false
@@ -220,6 +283,14 @@ class TdLibManager(
                 }
             }
             is TdApi.UpdateChatLastMessage -> updateLastMessage(update.chatId, update.lastMessage)
+            is TdApi.UpdateChatPhoto -> {
+                val photoId = update.photo?.small?.id ?: 0
+                if (photoId != 0) downloadChatPhoto(update.chatId, photoId)
+                else {
+                    val old = chats[update.chatId]
+                    if (old != null) { chats[update.chatId] = old.copy(avatarPath = null); publishChats() }
+                }
+            }
             is TdApi.UpdateChatPosition -> {
                 val old = chats[update.chatId]
                 if (old != null) {
@@ -246,11 +317,7 @@ class TdLibManager(
                 val file = update.file
                 val chatId = photoFiles[file.id]
                 if (chatId != null && file.local.isDownloadingCompleted && file.local.path.isNotBlank()) {
-                    val old = chats[chatId]
-                    if (old != null) {
-                        chats[chatId] = old.copy(avatarPath = file.local.path)
-                        publishChats()
-                    }
+                    applyChatAvatar(chatId, file.local.path)
                 }
                 if (file.id == profilePhotoFileId && file.local.isDownloadingCompleted && file.local.path.isNotBlank()) {
                     client?.send(TdApi.GetMe()) { result ->
