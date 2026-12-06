@@ -10,17 +10,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -45,6 +47,8 @@ private data class ChatPreview(
     val unread: Int = 0
 )
 
+private data class LocalMessage(val text: String, val mine: Boolean)
+
 private val sampleChats = listOf(
     ChatPreview("Избранное", "Заметки и сохранённые сообщения", "10:42", "★", Color(0xFF6B9DE8)),
     ChatPreview("Команда HALAL_GRAMM", "Добро пожаловать в проект!", "09:18", "H", Color(0xFF26A69A), 2),
@@ -52,8 +56,19 @@ private val sampleChats = listOf(
     ChatPreview("Поддержка", "Чем можем помочь?", "Пн", "?", Color(0xFFEF9A62))
 )
 
+private val sampleContacts = listOf("Александр", "Амина", "Данияр", "Команда HALAL_GRAMM")
+
 @Composable
 private fun HalalGrammApp() {
+    var tab by remember { mutableStateOf("Чаты") }
+    var selectedChat by remember { mutableStateOf<ChatPreview?>(null) }
+    var showSearch by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    var authScreen by remember { mutableStateOf("none") }
+    var phone by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    val localMessages = remember { mutableStateMapOf<String, MutableList<LocalMessage>>() }
+
     MaterialTheme(
         colorScheme = lightColorScheme(
             primary = Accent,
@@ -63,65 +78,124 @@ private fun HalalGrammApp() {
             onSurface = Ink
         )
     ) {
-        Scaffold(
-            containerColor = Canvas,
-            floatingActionButton = {
-                FloatingActionButton(
-                    onClick = {},
-                    containerColor = Accent,
-                    contentColor = Color.White
-                ) { Icon(Icons.Default.Edit, contentDescription = "Новое сообщение") }
-            },
-            bottomBar = {
-                NavigationBar(containerColor = Color.White) {
-                    NavigationBarItem(
-                        selected = true,
-                        onClick = {},
-                        icon = { Text("▤", fontSize = 21.sp) },
-                        label = { Text("Чаты") }
+        if (authScreen != "none") {
+            AuthScreen(
+                screen = authScreen,
+                phone = phone,
+                code = code,
+                onPhoneChange = { phone = it },
+                onCodeChange = { code = it },
+                onContinue = { authScreen = if (authScreen == "phone") "code" else "done" },
+                onBack = { authScreen = if (authScreen == "code") "phone" else "none" },
+                onFinish = { authScreen = "none"; tab = "Настройки" }
+            )
+        } else if (selectedChat != null) {
+            ChatScreen(
+                chat = selectedChat!!,
+                messages = localMessages.getOrPut(selectedChat!!.title) {
+                    mutableStateListOf(
+                        LocalMessage("Это демонстрационный чат HALAL GRAMM.", false),
+                        LocalMessage("Здесь появится переписка после подключения Telegram.", false)
                     )
-                    NavigationBarItem(
-                        selected = false,
-                        onClick = {},
-                        icon = { Text("◉", fontSize = 21.sp) },
-                        label = { Text("Контакты") }
-                    )
-                    NavigationBarItem(
-                        selected = false,
-                        onClick = {},
-                        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                        label = { Text("Настройки") }
-                    )
+                },
+                onBack = { selectedChat = null },
+                onSend = { message ->
+                    localMessages.getOrPut(selectedChat!!.title) { mutableStateListOf() }
+                        .add(LocalMessage(message, true))
                 }
-            }
-        ) { padding ->
-            Column(
-                modifier = Modifier.fillMaxSize().padding(padding)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 20.dp, vertical = 17.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("HALAL GRAMM", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Text("Твои разговоры. Твой стиль.", fontSize = 12.sp, color = Muted)
+            )
+        } else {
+            Scaffold(
+                containerColor = Canvas,
+                floatingActionButton = {
+                    if (tab == "Чаты") {
+                        FloatingActionButton(
+                            onClick = { tab = "Контакты" },
+                            containerColor = Accent,
+                            contentColor = Color.White
+                        ) { Icon(Icons.Default.Edit, contentDescription = "Новое сообщение") }
                     }
-                    IconButton(onClick = {}) {
-                        Icon(Icons.Default.Search, contentDescription = "Поиск", tint = Ink)
+                },
+                bottomBar = {
+                    NavigationBar(containerColor = Color.White) {
+                        NavigationBarItem(
+                            selected = tab == "Чаты",
+                            onClick = { tab = "Чаты" },
+                            icon = { Text("▤", fontSize = 21.sp) },
+                            label = { Text("Чаты") }
+                        )
+                        NavigationBarItem(
+                            selected = tab == "Контакты",
+                            onClick = { tab = "Контакты" },
+                            icon = { Text("◉", fontSize = 21.sp) },
+                            label = { Text("Контакты") }
+                        )
+                        NavigationBarItem(
+                            selected = tab == "Настройки",
+                            onClick = { tab = "Настройки" },
+                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            label = { Text("Настройки") }
+                        )
                     }
                 }
-                Text(
-                    "Все чаты",
-                    modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 10.dp),
-                    color = Muted,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 16.dp)
-                ) {
-                    items(sampleChats) { chat -> ChatRow(chat) }
+            ) { padding ->
+                Column(Modifier.fillMaxSize().padding(padding)) {
+                    Header(
+                        title = when (tab) {
+                            "Контакты" -> "Контакты"
+                            "Настройки" -> "Настройки"
+                            else -> "HALAL GRAMM"
+                        },
+                        subtitle = when (tab) {
+                            "Контакты" -> "Люди, с которыми можно связаться"
+                            "Настройки" -> "Настрой приложение под себя"
+                            else -> "Твои разговоры. Твой стиль."
+                        },
+                        showSearch = tab == "Чаты",
+                        searching = showSearch,
+                        search = search,
+                        onSearchClick = { showSearch = !showSearch; search = "" },
+                        onSearchChange = { search = it }
+                    )
+                    when (tab) {
+                        "Чаты" -> {
+                            Text(
+                                "Все чаты",
+                                Modifier.padding(start = 20.dp, top = 20.dp, bottom = 10.dp),
+                                color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                            )
+                            val filtered = sampleChats.filter {
+                                it.title.contains(search, ignoreCase = true) ||
+                                    it.message.contains(search, ignoreCase = true)
+                            }
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+                                items(filtered) { chat -> ChatRow(chat) { selectedChat = chat } }
+                                if (filtered.isEmpty()) item {
+                                    EmptyState("Ничего не найдено", "Попробуй изменить поисковый запрос.")
+                                }
+                            }
+                        }
+                        "Контакты" -> {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp)) {
+                                items(sampleContacts) { name ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable {
+                                            selectedChat = ChatPreview(name, "Локальный демонстрационный диалог", "сейчас", name.take(1), Accent)
+                                        }.padding(horizontal = 20.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Avatar(name.take(1), Accent)
+                                        Spacer(Modifier.width(14.dp))
+                                        Text(name, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                    }
+                                    HorizontalDivider(color = Color(0xFFEFF2F5), modifier = Modifier.padding(start = 86.dp))
+                                }
+                            }
+                        }
+                        else -> SettingsScreen(
+                            onLogin = { authScreen = "phone" }
+                        )
+                    }
                 }
             }
         }
@@ -129,38 +203,213 @@ private fun HalalGrammApp() {
 }
 
 @Composable
-private fun ChatRow(chat: ChatPreview) {
+private fun Header(
+    title: String,
+    subtitle: String,
+    showSearch: Boolean,
+    searching: Boolean,
+    search: String,
+    onSearchClick: () -> Unit,
+    onSearchChange: (String) -> Unit
+) {
+    Column(Modifier.fillMaxWidth().background(Color.White)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 17.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text(subtitle, fontSize = 12.sp, color = Muted)
+            }
+            if (showSearch) IconButton(onClick = onSearchClick) {
+                Icon(Icons.Default.Search, contentDescription = "Поиск", tint = Ink)
+            }
+        }
+        if (showSearch && searching) {
+            OutlinedTextField(
+                value = search,
+                onValueChange = onSearchChange,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                singleLine = true,
+                placeholder = { Text("Поиск по чатам") },
+                shape = RoundedCornerShape(14.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatRow(chat: ChatPreview, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth()
-            .background(Color.White)
-            .clickable { }
+        Modifier.fillMaxWidth().background(Color.White).clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier.size(54.dp).clip(CircleShape).background(chat.color),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(chat.initials, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        }
+        Avatar(chat.initials, chat.color)
         Spacer(Modifier.width(13.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Column(Modifier.weight(1f)) {
             Text(chat.title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
             Text(chat.message, color = Muted, fontSize = 13.sp, maxLines = 1)
         }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
+        Column(horizontalAlignment = Alignment.End) {
             Text(chat.time, color = Muted, fontSize = 11.sp)
             if (chat.unread > 0) {
                 Spacer(Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Accent)
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                ) {
+                Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Accent).padding(horizontal = 7.dp, vertical = 2.dp)) {
                     Text(chat.unread.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
     }
     HorizontalDivider(color = Color(0xFFEFF2F5), thickness = 0.7.dp, modifier = Modifier.padding(start = 85.dp))
+}
+
+@Composable
+private fun Avatar(initials: String, color: Color) {
+    Box(Modifier.size(54.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+        Text(initials, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ChatScreen(
+    chat: ChatPreview,
+    messages: List<LocalMessage>,
+    onBack: () -> Unit,
+    onSend: (String) -> Unit
+) {
+    var draft by remember(chat.title) { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().background(Canvas)) {
+        Row(
+            Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("‹", Modifier.clickable(onClick = onBack).padding(horizontal = 10.dp), fontSize = 32.sp, color = Accent)
+            Column(Modifier.weight(1f)) {
+                Text(chat.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("Демонстрационный режим", color = Muted, fontSize = 12.sp)
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.Bottom) {
+            messages.forEach { message ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
+                    Surface(
+                        color = if (message.mine) Color(0xFFD9FDD3) else Color.White,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.widthIn(max = 300.dp).padding(vertical = 4.dp)
+                    ) {
+                        Text(message.text, Modifier.padding(horizontal = 13.dp, vertical = 10.dp), color = Ink, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().background(Color.White).padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = draft, onValueChange = { draft = it },
+                modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") },
+                shape = RoundedCornerShape(24.dp), maxLines = 4
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = { val value = draft.trim(); if (value.isNotEmpty()) { onSend(value); draft = "" } },
+                enabled = draft.isNotBlank(),
+                shape = RoundedCornerShape(22.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+            ) { Text("➤") }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(onLogin: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Surface(color = Color.White, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Text("Аккаунт Telegram", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text("Подключение аккаунта пока не настроено.", color = Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(14.dp))
+                Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) { Text("Подготовить вход") }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Surface(color = Color.White, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Text("О приложении", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(6.dp))
+                Text("HALAL GRAMM • ранняя версия 0.1.0", color = Muted, fontSize = 13.sp)
+                Text("Сейчас доступны только локальные демонстрационные экраны.", color = Muted, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuthScreen(
+    screen: String,
+    phone: String,
+    code: String,
+    onPhoneChange: (String) -> Unit,
+    onCodeChange: (String) -> Unit,
+    onContinue: () -> Unit,
+    onBack: () -> Unit,
+    onFinish: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(Color.White).padding(24.dp)) {
+        Text("‹ Назад", Modifier.clickable(onClick = onBack), color = Accent, fontSize = 16.sp)
+        Spacer(Modifier.height(42.dp))
+        Text("HALAL GRAMM", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        when (screen) {
+            "phone" -> {
+                Text("Вход по номеру", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Text("Это пока макет экрана. Код Telegram здесь не отправляется.", color = Muted)
+                Spacer(Modifier.height(20.dp))
+                OutlinedTextField(
+                    value = phone, onValueChange = onPhoneChange,
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Номер телефона") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = onContinue, enabled = phone.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    Text("Продолжить")
+                }
+            }
+            "code" -> {
+                Text("Подтверждение", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Text("Поле подготовлено для будущего кода подтверждения. Реальная проверка ещё не подключена.", color = Muted)
+                Spacer(Modifier.height(20.dp))
+                OutlinedTextField(
+                    value = code, onValueChange = onCodeChange,
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Код подтверждения") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = onContinue, enabled = code.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    Text("Продолжить")
+                }
+            }
+            else -> {
+                Text("Экран подготовлен", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                Text("Реальная авторизация будет доступна после интеграции TDLib.", color = Muted)
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = onFinish, modifier = Modifier.fillMaxWidth()) { Text("Готово") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(title: String, subtitle: String) {
+    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(subtitle, color = Muted, fontSize = 13.sp)
+    }
 }
