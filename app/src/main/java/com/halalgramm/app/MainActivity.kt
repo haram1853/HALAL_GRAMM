@@ -6,7 +6,10 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.view.WindowCompat
 import android.content.Context
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
@@ -46,7 +49,32 @@ private val Muted = Color(0xFF8493A2)
 private val Accent = Color(0xFF2AABEE)
 private val Canvas = Color(0xFFF4F7FA)
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    private var biometricPromptActive = false
+    override fun onResume() {
+        super.onResume()
+        if (getSharedPreferences("halalgramm_ui", Context.MODE_PRIVATE).getBoolean("biometric_enabled", false) && !biometricPromptActive) {
+            biometricPromptActive = true
+            showBiometricPrompt("Разблокировать HALAL GRAMM", { biometricPromptActive = false }, { finish(); biometricPromptActive = false })
+        }
+    }
+    fun enrollBiometric(onSuccess: () -> Unit, onError: (String) -> Unit) {
+        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        if (BiometricManager.from(this).canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+            onError("Настрой биометрию или блокировку экрана Android.")
+            return
+        }
+        showBiometricPrompt("Включить защиту HALAL GRAMM", onSuccess, onError)
+    }
+    private fun showBiometricPrompt(title: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { onSuccess() }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { onError(errString.toString()) }
+        })
+        val info = BiometricPrompt.PromptInfo.Builder().setTitle(title).setSubtitle("Подтверди личность, чтобы продолжить")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL).build()
+        prompt.authenticate(info)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -68,7 +96,8 @@ private data class ChatPreview(
     val unread: Int = 0,
     val chatId: Long? = null,
     val isArchived: Boolean = false,
-    val isPinned: Boolean = false
+    val isPinned: Boolean = false,
+    val avatarPath: String? = null
 )
 
 private data class LocalMessage(val text: String, val mine: Boolean)
@@ -89,7 +118,9 @@ private fun HalalGrammApp() {
     var showSearch by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var chatFilter by remember { mutableStateOf("Все") }
-    var authScreen by remember { mutableStateOf("none") }
+    var authScreen by remember { mutableStateOf("connecting") }
+    var countryCode by remember { mutableStateOf("+7") }
+    var countryName by remember { mutableStateOf("Казахстан") }
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -107,9 +138,45 @@ private fun HalalGrammApp() {
     var cornerRadius by remember { mutableFloatStateOf(preferences.getFloat("corner_radius", 22f)) }
     var messageFontSize by remember { mutableFloatStateOf(preferences.getFloat("message_font_size", 15f)) }
     var chatWallpaperArgb by remember { mutableIntStateOf(preferences.getInt("chat_wallpaper", 0xFFF4F7FA.toInt())) }
+    var avatarSize by remember { mutableFloatStateOf(preferences.getFloat("avatar_size", 54f)) }
+    var rowSpacing by remember { mutableFloatStateOf(preferences.getFloat("row_spacing", 5f)) }
+    var messageRadius by remember { mutableFloatStateOf(preferences.getFloat("message_radius", 18f)) }
+    var biometricEnabled by remember { mutableStateOf(preferences.getBoolean("biometric_enabled", false)) }
     val accentColor = Color(accentArgb)
     val chatMessages = remember { mutableStateMapOf<Long, List<LocalMessage>>() }
     var telegramProfile by remember { mutableStateOf<TelegramProfile?>(null) }
+    val connectTelegram: () -> Unit = {
+        telegramError = ""
+        if (tdManager == null) {
+            authScreen = "connecting"
+            tdManager = TdLibManager(
+                context,
+                onState = { value -> Handler(Looper.getMainLooper()).post {
+                    telegramState = value
+                    when (value) {
+                        "WAIT_PHONE" -> authScreen = "phone"
+                        "WAIT_CODE" -> authScreen = "code"
+                        "WAIT_PASSWORD" -> authScreen = "password"
+                        "READY" -> { authScreen = "none"; tab = "Чаты" }
+                        "MISSING_CREDENTIALS", "INIT_FAILED" -> authScreen = "phone"
+                    }
+                } },
+                onChats = { items -> Handler(Looper.getMainLooper()).post { telegramChats.clear(); telegramChats.addAll(items) } },
+                onError = { value -> Handler(Looper.getMainLooper()).post { telegramError = value } },
+                onMessages = { chatId, items -> Handler(Looper.getMainLooper()).post { chatMessages[chatId] = items.map { LocalMessage(it.text, it.mine) } } },
+                onProfile = { value -> Handler(Looper.getMainLooper()).post { telegramProfile = value } }
+            )
+        } else {
+            authScreen = when (telegramState) {
+                "WAIT_CODE" -> "code"
+                "WAIT_PASSWORD" -> "password"
+                "READY" -> "none"
+                "WAIT_PHONE" -> "phone"
+                else -> "connecting"
+            }
+        }
+    }
+    LaunchedEffect(Unit) { connectTelegram() }
 
     MaterialTheme(
         colorScheme = if (darkTheme) darkColorScheme(
@@ -139,16 +206,19 @@ private fun HalalGrammApp() {
             AuthScreen(
                 screen = authScreen,
                 phone = phone,
+                countryCode = countryCode,
+                countryName = countryName,
                 code = code,
                 password = password,
                 telegramState = telegramState,
                 telegramError = telegramError,
                 onPhoneChange = { phone = it },
+                onCountryChange = { name, dial -> countryName = name; countryCode = dial },
                 onCodeChange = { code = it },
                 onPasswordChange = { password = it },
                 onContinue = {
                     when (authScreen) {
-                        "phone" -> tdManager?.submitPhone(phone)
+                        "phone" -> tdManager?.submitPhone(if (phone.trim().startsWith("+")) phone.trim() else countryCode + phone.filter { it.isDigit() })
                         "code" -> tdManager?.submitCode(code)
                         "password" -> tdManager?.submitPassword(password)
                     }
@@ -263,6 +333,7 @@ private fun HalalGrammApp() {
                                     time = if (item.lastMessageDate > 0) SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.lastMessageDate * 1000L)) else "",
                                     initials = item.title.take(1).ifBlank { "?" },
                                     color = Color((0xFF000000L or (item.title.hashCode().toLong() and 0x00FFFFFFL)).toLong()),
+                                    avatarPath = item.avatarPath,
                                     unread = item.unreadCount,
                                     chatId = item.id,
                                     isArchived = item.isArchived,
@@ -283,7 +354,7 @@ private fun HalalGrammApp() {
                             }
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
                                 items(filtered, key = { it.chatId ?: it.title.hashCode().toLong() }) { chat ->
-                                    ChatRow(chat, compactChats, showAvatars, showPreviews, accentColor, cornerRadius) {
+                                    ChatRow(chat, compactChats, showAvatars, showPreviews, accentColor, cornerRadius, avatarSize, rowSpacing) {
                                         selectedChat = chat
                                         chat.chatId?.let { tdManager?.loadMessages(it) }
                                     }
@@ -334,44 +405,7 @@ private fun HalalGrammApp() {
                             telegramState = telegramState,
                             telegramError = telegramError,
                             telegramProfile = telegramProfile,
-                            onLogin = {
-                telegramError = ""
-                val existing = tdManager
-                if (existing == null) {
-                    authScreen = "connecting"
-                    tdManager = TdLibManager(
-                        context,
-                        onState = { value -> Handler(Looper.getMainLooper()).post {
-                            telegramState = value
-                            when (value) {
-                                "WAIT_PHONE" -> authScreen = "phone"
-                                "WAIT_CODE" -> authScreen = "code"
-                                "WAIT_PASSWORD" -> authScreen = "password"
-                                "READY" -> { authScreen = "none"; tab = "Чаты" }
-                                "MISSING_CREDENTIALS", "INIT_FAILED" -> authScreen = "phone"
-                            }
-                        } },
-                        onChats = { items -> Handler(Looper.getMainLooper()).post {
-                            telegramChats.clear()
-                            telegramChats.addAll(items)
-                        } },
-                        onError = { value -> Handler(Looper.getMainLooper()).post { telegramError = value } },
-                        onMessages = { chatId, items -> Handler(Looper.getMainLooper()).post {
-                            chatMessages[chatId] = items.map { LocalMessage(it.text, it.mine) }
-                        } },
-                        onProfile = { value -> Handler(Looper.getMainLooper()).post { telegramProfile = value } }
-                    )
-                } else {
-                    authScreen = when (telegramState) {
-                        "WAIT_CODE" -> "code"
-                        "WAIT_PASSWORD" -> "password"
-                        "READY" -> "none"
-                        "WAIT_PHONE" -> "phone"
-                        else -> "connecting"
-                    }
-                    if (telegramState == "READY") tab = "Чаты"
-                }
-            }
+                            onLogin = connectTelegram
                         )
                     }
                 }
@@ -425,15 +459,17 @@ private fun ChatRow(
     showPreviews: Boolean,
     accent: Color,
     cornerRadius: Float,
+    avatarSize: Float = 54f,
+    rowSpacing: Float = 5f,
     onClick: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp).clip(RoundedCornerShape(cornerRadius.dp)).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = rowSpacing.dp).clip(RoundedCornerShape(cornerRadius.dp)).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = if (compact) 9.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showAvatars) {
-            Avatar(chat.initials, chat.color)
+            Avatar(chat.initials, chat.color, chat.avatarPath, avatarSize)
             Spacer(Modifier.width(13.dp))
         }
         Column(Modifier.weight(1f)) {
@@ -457,9 +493,11 @@ private fun ChatRow(
 }
 
 @Composable
-private fun Avatar(initials: String, color: Color) {
-    Box(Modifier.size(54.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-        Text(initials, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+private fun Avatar(initials: String, color: Color, imagePath: String? = null, size: Float = 54f) {
+    val bitmap = remember(imagePath) { imagePath?.let { BitmapFactory.decodeFile(it)?.asImageBitmap() } }
+    Box(Modifier.size(size.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+        if (bitmap != null) Image(bitmap, contentDescription = "Аватар чата", modifier = Modifier.fillMaxSize())
+        else Text(initials, color = Color.White, fontSize = (size * 0.4f).sp, fontWeight = FontWeight.Bold)
     }
 }
 
