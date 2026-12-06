@@ -4,10 +4,18 @@ import android.content.Context
 import android.os.Build
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
-data class TelegramChat(val id: Long, val title: String, val unreadCount: Int)
+data class TelegramChat(
+    val id: Long,
+    val title: String,
+    val unreadCount: Int,
+    val lastMessage: String,
+    val lastMessageDate: Int
+)
 
 class TdLibManager(
     context: Context,
@@ -49,9 +57,49 @@ class TdLibManager(
         onState(value)
     }
 
+    private fun messagePreview(message: TdApi.Message?): String {
+        if (message == null) return "Нет сообщений"
+        return when (val content = message.content) {
+            is TdApi.MessageText -> content.text.text
+            is TdApi.MessagePhoto -> "📷 Фото"
+            is TdApi.MessageVideo -> "🎥 Видео"
+            is TdApi.MessageAnimation -> "GIF"
+            is TdApi.MessageSticker -> "Стикер"
+            is TdApi.MessageVoiceNote -> "🎤 Голосовое сообщение"
+            is TdApi.MessageAudio -> "🎵 Аудио"
+            is TdApi.MessageDocument -> "📎 Файл"
+            is TdApi.MessageLocation -> "📍 Геопозиция"
+            is TdApi.MessageContact -> "Контакт"
+            is TdApi.MessagePoll -> "Опрос"
+            is TdApi.MessageVideoNote -> "Видеосообщение"
+            else -> "Сообщение"
+        }.replace("\n", " ").trim().take(180)
+    }
+
+    private fun putChat(chat: TdApi.Chat) {
+        val last = chat.lastMessage
+        chats[chat.id] = TelegramChat(
+            id = chat.id,
+            title = chat.title,
+            unreadCount = chat.unreadCount,
+            lastMessage = messagePreview(last),
+            lastMessageDate = last?.date ?: 0
+        )
+        publishChats()
+    }
+
+    private fun updateLastMessage(chatId: Long, message: TdApi.Message?) {
+        val old = chats[chatId] ?: return
+        chats[chatId] = old.copy(
+            lastMessage = messagePreview(message),
+            lastMessageDate = message?.date ?: old.lastMessageDate
+        )
+        publishChats()
+    }
+
     private fun handleUpdate(update: TdApi.Object) {
-        if (update is TdApi.UpdateAuthorizationState) {
-            when (update.authorizationState) {
+        when (update) {
+            is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
                 is TdApi.AuthorizationStateWaitTdlibParameters -> {
                     if (initialized) return
                     initialized = true
@@ -106,27 +154,31 @@ class TdLibManager(
                 }
                 else -> setState("WAITING")
             }
-        } else if (update is TdApi.UpdateNewChat) {
-            putChat(update.chat)
-        } else if (update is TdApi.UpdateChatTitle) {
-            val old = chats[update.chatId]
-            if (old != null) {
-                chats[update.chatId] = old.copy(title = update.title)
-                publishChats()
+            is TdApi.UpdateNewChat -> putChat(update.chat)
+            is TdApi.UpdateChatTitle -> {
+                val old = chats[update.chatId]
+                if (old != null) {
+                    chats[update.chatId] = old.copy(title = update.title)
+                    publishChats()
+                }
             }
-        } else if (update is TdApi.UpdateChatLastMessage) {
-            val chat = chats[update.chatId]
-            if (chat != null) publishChats()
+            is TdApi.UpdateChatUnreadCount -> {
+                val old = chats[update.chatId]
+                if (old != null) {
+                    chats[update.chatId] = old.copy(unreadCount = update.unreadCount)
+                    publishChats()
+                }
+            }
+            is TdApi.UpdateChatLastMessage -> updateLastMessage(update.chatId, update.lastMessage)
+            is TdApi.UpdateNewMessage -> updateLastMessage(update.message.chatId, update.message)
         }
     }
 
-    private fun putChat(chat: TdApi.Chat) {
-        chats[chat.id] = TelegramChat(chat.id, chat.title, chat.unreadCount)
-        publishChats()
-    }
-
     private fun publishChats() {
-        onChats(chats.values.sortedBy { it.title.lowercase() })
+        onChats(chats.values.sortedWith(
+            compareByDescending<TelegramChat> { it.lastMessageDate }
+                .thenBy { it.title.lowercase(Locale.getDefault()) }
+        ))
     }
 
     fun submitPhone(phone: String) {
@@ -137,7 +189,7 @@ class TdLibManager(
         }
         val activeClient = client
         if (activeClient == null) {
-            onError("TDLib не запущена. Статус: ${if (BuildConfig.TELEGRAM_API_ID <= 0 || BuildConfig.TELEGRAM_API_HASH.isBlank()) "нет API credentials" else "ошибка инициализации"}.")
+            onError("TDLib не запущена. Проверь API credentials и повтори запуск.")
             return
         }
         onError("")
@@ -165,7 +217,7 @@ class TdLibManager(
         activeClient.send(TdApi.CheckAuthenticationCode(value)) { result ->
             if (result is TdApi.Error) {
                 setState("WAIT_CODE")
-                onError("Telegram не принял код (${result.code}): ${result.message}. Проверь, что вводишь последний код из официального Telegram.")
+                onError("Telegram не принял код (${result.code}): ${result.message}. Проверь последний код из официального Telegram.")
             }
         }
     }
