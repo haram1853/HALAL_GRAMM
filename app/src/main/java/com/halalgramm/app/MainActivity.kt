@@ -281,19 +281,34 @@ private fun HalalGrammApp() {
                             telegramError = telegramError,
                             onLogin = {
                 telegramError = ""
-                tdManager = TdLibManager(
-                    context,
-                    onState = { value -> Handler(Looper.getMainLooper()).post {
-                        telegramState = value
-                        if (value == "WAIT_PHONE") authScreen = "phone"
-                        if (value == "WAIT_CODE") authScreen = "code"
-                        if (value == "WAIT_PASSWORD") authScreen = "password"
-                        if (value == "READY") { authScreen = "none"; tab = "Чаты" }
-                    } },
-                    onChats = { },
-                    onError = { value -> Handler(Looper.getMainLooper()).post { telegramError = value } }
-                )
-                authScreen = "phone"
+                val existing = tdManager
+                if (existing == null) {
+                    authScreen = "connecting"
+                    tdManager = TdLibManager(
+                        context,
+                        onState = { value -> Handler(Looper.getMainLooper()).post {
+                            telegramState = value
+                            when (value) {
+                                "WAIT_PHONE" -> authScreen = "phone"
+                                "WAIT_CODE" -> authScreen = "code"
+                                "WAIT_PASSWORD" -> authScreen = "password"
+                                "READY" -> { authScreen = "none"; tab = "Чаты" }
+                                "MISSING_CREDENTIALS", "INIT_FAILED" -> authScreen = "phone"
+                            }
+                        } },
+                        onChats = { },
+                        onError = { value -> Handler(Looper.getMainLooper()).post { telegramError = value } }
+                    )
+                } else {
+                    authScreen = when (telegramState) {
+                        "WAIT_CODE" -> "code"
+                        "WAIT_PASSWORD" -> "password"
+                        "READY" -> "none"
+                        "WAIT_PHONE" -> "phone"
+                        else -> "connecting"
+                    }
+                    if (telegramState == "READY") tab = "Чаты"
+                }
             }
                         )
                     }
