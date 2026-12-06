@@ -14,7 +14,9 @@ data class TelegramChat(
     val title: String,
     val unreadCount: Int,
     val lastMessage: String,
-    val lastMessageDate: Int
+    val lastMessageDate: Int,
+    val isArchived: Boolean = false,
+    val isPinned: Boolean = false
 )
 
 class TdLibManager(
@@ -83,7 +85,9 @@ class TdLibManager(
             title = chat.title,
             unreadCount = chat.unreadCount,
             lastMessage = messagePreview(last),
-            lastMessageDate = last?.date ?: 0
+            lastMessageDate = last?.date ?: 0,
+            isArchived = chat.positions.any { it.list is TdApi.ChatListArchive },
+            isPinned = chat.positions.any { it.list is TdApi.ChatListMain && it.isPinned }
         )
         publishChats()
     }
@@ -142,6 +146,9 @@ class TdLibManager(
                             onError("Не удалось загрузить список чатов (${result.code}): ${result.message}")
                         }
                     }
+                    client?.send(TdApi.LoadChats(TdApi.ChatListArchive(), 100)) { result ->
+                        if (result is TdApi.Error && result.code != 404) onError("Не удалось загрузить архив (${result.code}): ${result.message}")
+                    }
                 }
                 is TdApi.AuthorizationStateClosing -> {
                     ready = false
@@ -163,13 +170,26 @@ class TdLibManager(
                 }
             }
             is TdApi.UpdateChatLastMessage -> updateLastMessage(update.chatId, update.lastMessage)
+            is TdApi.UpdateChatPosition -> {
+                val old = chats[update.chatId]
+                if (old != null) {
+                    val isArchive = update.position.list is TdApi.ChatListArchive
+                    val isMain = update.position.list is TdApi.ChatListMain
+                    chats[update.chatId] = old.copy(
+                        isArchived = if (isArchive) update.position.order > 0 else if (isMain) false else old.isArchived,
+                        isPinned = if (isMain) update.position.isPinned else old.isPinned
+                    )
+                    publishChats()
+                }
+            }
             is TdApi.UpdateNewMessage -> updateLastMessage(update.message.chatId, update.message)
         }
     }
 
     private fun publishChats() {
         onChats(chats.values.sortedWith(
-            compareByDescending<TelegramChat> { it.lastMessageDate }
+            compareByDescending<TelegramChat> { it.isPinned }
+                .thenByDescending { it.lastMessageDate }
                 .thenBy { it.title.lowercase(Locale.getDefault()) }
         ))
     }
