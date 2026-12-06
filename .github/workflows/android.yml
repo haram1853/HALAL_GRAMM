@@ -23,6 +23,9 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Build debug APK
+        env:
+          ORG_GRADLE_PROJECT_HALALGRAMM_TG_API_ID: ${{ secrets.HALALGRAMM_TG_API_ID }}
+          ORG_GRADLE_PROJECT_HALALGRAMM_TG_API_HASH: ${{ secrets.HALALGRAMM_TG_API_HASH }}
         run: gradle assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
