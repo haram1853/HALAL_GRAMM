@@ -705,8 +705,8 @@ private fun ChatScreen(
                                     else Text(if (message.mediaType == "sticker") "Загружаю стикер…" else "Загружаю фото…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 } else if (message.filePath != null && message.mediaType in listOf("video", "animation", "video_note")) {
                                     AndroidView(
-                                        factory = { context -> VideoView(context).apply { setVideoPath(message.filePath); setOnPreparedListener { player -> player.isLooping = message.mediaType == "animation"; start() } } },
-                                        update = { view -> if (view.tag != message.filePath) { view.tag = message.filePath; view.setVideoPath(message.filePath); view.setOnPreparedListener { player -> player.isLooping = message.mediaType == "animation"; start() } } },
+                                        factory = { context -> VideoView(context).apply { setVideoPath(message.filePath); setOnPreparedListener { player -> player.isLooping = message.mediaType == "animation"; player.start() } } },
+                                        update = { view -> if (view.tag != message.filePath) { view.tag = message.filePath; view.setVideoPath(message.filePath); view.setOnPreparedListener { player -> player.isLooping = message.mediaType == "animation"; player.start() } } },
                                         modifier = Modifier.fillMaxWidth().height(190.dp)
                                     )
                                 } else if (message.mediaType != "text") {
