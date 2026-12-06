@@ -1,0 +1,55 @@
+name: Build TDLib for Android
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-tdlib:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout HALAL GRAMM
+        uses: actions/checkout@v4
+
+      - name: Checkout official TDLib
+        uses: actions/checkout@v4
+        with:
+          repository: tdlib/td
+          ref: master
+          path: tdlib-source
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build gperf php-cli perl zip unzip
+
+      - name: Check Android build environment
+        working-directory: tdlib-source/example/android
+        run: bash ./check-environment.sh
+
+      - name: Fetch Android SDK and NDK
+        working-directory: tdlib-source/example/android
+        run: bash ./fetch-sdk.sh
+
+      - name: Build OpenSSL for Android
+        working-directory: tdlib-source/example/android
+        run: bash ./build-openssl.sh
+
+      - name: Build TDLib Java interface for arm64
+        working-directory: tdlib-source/example/android
+        run: bash ./build-tdlib.sh "" "" "" "" "" "24" "arm64-v8a"
+
+      - name: Upload TDLib SDK
+        uses: actions/upload-artifact@v4
+        with:
+          name: halal-gramm-tdlib-android-arm64
+          path: |
+            tdlib-source/example/android/tdlib/libs/**
+            tdlib-source/example/android/tdlib/java/**
+            tdlib-source/example/android/tdlib/javadoc/**
+            tdlib-source/example/android/tdlib/tdlib.zip
+          if-no-files-found: error
+          retention-days: 14
