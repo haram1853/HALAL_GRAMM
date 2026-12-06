@@ -21,7 +21,7 @@ data class TelegramChat(
 )
 
 data class TelegramMessage(val text: String, val mine: Boolean, val date: Int)
-data class TelegramContact(val userId: Int, val name: String, val username: String, val phone: String)
+data class TelegramContact(val userId: Long, val name: String, val username: String, val phone: String)
 data class TelegramProfile(val name: String, val username: String, val phone: String, val avatarPath: String? = null)
 
 class TdLibManager(
@@ -141,22 +141,35 @@ class TdLibManager(
         if (!ready) return
         client?.send(TdApi.GetContacts()) { result ->
             if (result is TdApi.Users) {
-                val contacts = result.users.map { user ->
-                    TelegramContact(
-                        userId = user.id,
-                        name = listOf(user.firstName, user.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Пользователь Telegram" },
-                        username = user.usernames?.activeUsernames?.firstOrNull() ?: "",
-                        phone = user.phoneNumber ?: ""
-                    )
-                }.sortedBy { it.name.lowercase(Locale.getDefault()) }
-                onContacts(contacts)
+                val ids = result.userIds
+                if (ids.isEmpty()) {
+                    onContacts(emptyList())
+                    return@send
+                }
+                val loaded = ConcurrentHashMap<Long, TelegramContact>()
+                val completed = java.util.concurrent.atomic.AtomicInteger(0)
+                ids.forEach { userId ->
+                    client?.send(TdApi.GetUser(userId)) { userResult ->
+                        if (userResult is TdApi.User) {
+                            loaded[userId] = TelegramContact(
+                                userId = userResult.id,
+                                name = listOf(userResult.firstName, userResult.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Пользователь Telegram" },
+                                username = userResult.usernames?.activeUsernames?.firstOrNull() ?: "",
+                                phone = userResult.phoneNumber ?: ""
+                            )
+                        }
+                        if (completed.incrementAndGet() == ids.size) {
+                            onContacts(loaded.values.sortedBy { it.name.lowercase(Locale.getDefault()) })
+                        }
+                    }
+                }
             } else if (result is TdApi.Error) {
                 onError("Не удалось загрузить контакты (${result.code}): ${result.message}")
             }
         }
     }
 
-    fun openContact(userId: Int, onReady: (Long) -> Unit) {
+    fun openContact(userId: Long, onReady: (Long) -> Unit) {
         if (!ready) {
             onError("Подключение к Telegram ещё не готово.")
             return
