@@ -9,6 +9,8 @@ import androidx.core.view.WindowCompat
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.content.Intent
+import android.provider.Settings
 import android.net.Uri
 import androidx.fragment.app.FragmentActivity
 import androidx.biometric.BiometricManager
@@ -938,6 +940,9 @@ private fun SettingsScreen(
     var proxyPort by remember { mutableStateOf("443") }
     var proxySecret by remember { mutableStateOf("") }
     var networkMessage by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    var dnsPrimary by remember { mutableStateOf("8.8.8.8") }
+    var dnsBackup by remember { mutableStateOf("8.8.4.4") }
     val bubbleColors = listOf(0xFFD9FDD3.toInt(), 0xFFBDE3FF.toInt(), 0xFFE7D9FF.toInt(), 0xFFFFE0B2.toInt(), 0xFFFFD8E5.toInt(), 0xFFFFFFFF.toInt(), 0xFF263746.toInt(), 0xFF353044.toInt())
     val presets = listOf(
         0xFF2AABEE.toInt(), 0xFF6C63FF.toInt(), 0xFF18A879.toInt(),
@@ -1019,6 +1024,20 @@ private fun SettingsScreen(
                     }, modifier = Modifier.fillMaxWidth()) { Text("Отключить прокси") }
                     if (networkMessage.isNotBlank()) Text(networkMessage, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
                     Text("Прокси должен быть предоставлен доверенным источником. Не публикуй секрет.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+            }
+        }
+        item {
+            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("DNS и сеть", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(value = dnsPrimary, onValueChange = { dnsPrimary = it }, label = { Text("Основной DNS") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = dnsBackup, onValueChange = { dnsBackup = it }, label = { Text("Резервный DNS") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("Пример Google DNS: 8.8.8.8 и 8.8.4.4. Это адреса DNS, не прокси. Приложение не может само изменить системный DNS Android — настрой его в параметрах Wi‑Fi вручную.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Button(onClick = {
+                        try { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+                        catch (_: Exception) { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Открыть настройки Wi‑Fi") }
                 }
             }
         }
