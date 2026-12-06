@@ -20,12 +20,13 @@ class TdLibManager(
     @Volatile private var client: Client? = null
     @Volatile private var ready = false
     @Volatile private var initialized = false
+    @Volatile private var authState = "CONNECTING"
 
     init {
         val apiId = BuildConfig.TELEGRAM_API_ID
         val apiHash = BuildConfig.TELEGRAM_API_HASH.trim()
         if (apiId <= 0 || apiHash.isBlank()) {
-            onState("MISSING_CREDENTIALS")
+            setState("MISSING_CREDENTIALS")
             onError("В APK не попали Telegram API ID/API Hash. Проверь GitHub Secrets и пересобери APK.")
         } else {
             try {
@@ -43,7 +44,7 @@ class TdLibManager(
         }
     }
 
-    private fun handleUpdate(update: TdApi.Object) {
+    private fun setState(value: String) {\n        authState = value\n        onState(value)\n    }\n\n    private fun handleUpdate(update: TdApi.Object) {
         if (update is TdApi.UpdateAuthorizationState) {
             when (update.authorizationState) {
                 is TdApi.AuthorizationStateWaitTdlibParameters -> {
@@ -157,7 +158,7 @@ class TdLibManager(
         onError("")
         onState("CHECKING_CODE")
         activeClient.send(TdApi.CheckAuthenticationCode(value)) { result ->
-            if (result is TdApi.Error) onError("Неверный или просроченный код (${result.code}): ${result.message}")
+            if (result is TdApi.Error) {\n                setState("WAIT_CODE")\n                onError("Telegram не принял код (${result.code}): ${result.message}. Проверь, что вводишь последний код из официального Telegram.")\n            }
         }
     }
 
@@ -173,7 +174,7 @@ class TdLibManager(
         onError("")
         onState("CHECKING_PASSWORD")
         activeClient.send(TdApi.CheckAuthenticationPassword(password)) { result ->
-            if (result is TdApi.Error) onError("Ошибка пароля 2FA (${result.code}): ${result.message}")
+            if (result is TdApi.Error) {\n                setState("WAIT_PASSWORD")\n                onError("Ошибка пароля 2FA (${result.code}): ${result.message}")\n            }
         }
     }
 
