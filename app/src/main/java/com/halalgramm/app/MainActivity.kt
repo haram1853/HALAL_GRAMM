@@ -1,6 +1,7 @@
 package com.halalgramm.app
 
 import android.os.Bundle
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 
 private val Ink = Color(0xFF17212B)
 private val Muted = Color(0xFF8493A2)
@@ -72,11 +74,18 @@ private fun HalalGrammApp() {
     var authScreen by remember { mutableStateOf("none") }
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("halalgramm_ui", Context.MODE_PRIVATE) }
+    var accentArgb by remember { mutableIntStateOf(preferences.getInt("accent", 0xFF2AABEE.toInt())) }
+    var compactChats by remember { mutableStateOf(preferences.getBoolean("compact_chats", false)) }
+    var showAvatars by remember { mutableStateOf(preferences.getBoolean("show_avatars", true)) }
+    var showPreviews by remember { mutableStateOf(preferences.getBoolean("show_previews", true)) }
+    val accentColor = Color(accentArgb)
     val localMessages = remember { mutableStateMapOf<String, MutableList<LocalMessage>>() }
 
     MaterialTheme(
         colorScheme = lightColorScheme(
-            primary = Accent,
+            primary = accentColor,
             background = Canvas,
             surface = Color.White,
             onBackground = Ink,
@@ -124,7 +133,7 @@ private fun HalalGrammApp() {
                     if (tab == "Чаты") {
                         FloatingActionButton(
                             onClick = { tab = "Контакты" },
-                            containerColor = Accent,
+                            containerColor = accentColor,
                             contentColor = Color.White
                         ) { Icon(Icons.Default.Edit, contentDescription = "Новое сообщение") }
                     }
@@ -202,7 +211,7 @@ private fun HalalGrammApp() {
                                     it.message.contains(search, ignoreCase = true)
                             }
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-                                items(filtered) { chat -> ChatRow(chat) { selectedChat = chat } }
+                                items(filtered) { chat -> ChatRow(chat, compactChats, showAvatars, showPreviews, accentColor) { selectedChat = chat } }
                                 if (filtered.isEmpty()) item {
                                     EmptyState("Ничего не найдено", "Попробуй изменить поисковый запрос.")
                                 }
@@ -217,7 +226,7 @@ private fun HalalGrammApp() {
                                         }.padding(horizontal = 16.dp, vertical = 15.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Avatar(name.take(1), Accent)
+                                        Avatar(name.take(1), accentColor)
                                         Spacer(Modifier.width(14.dp))
                                         Text(name, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                                     }
@@ -226,6 +235,14 @@ private fun HalalGrammApp() {
                             }
                         }
                         else -> SettingsScreen(
+                            accentArgb = accentArgb,
+                            compactChats = compactChats,
+                            showAvatars = showAvatars,
+                            showPreviews = showPreviews,
+                            onAccentChange = { value -> accentArgb = value; preferences.edit().putInt("accent", value).apply() },
+                            onCompactChange = { value -> compactChats = value; preferences.edit().putBoolean("compact_chats", value).apply() },
+                            onAvatarsChange = { value -> showAvatars = value; preferences.edit().putBoolean("show_avatars", value).apply() },
+                            onPreviewsChange = { value -> showPreviews = value; preferences.edit().putBoolean("show_previews", value).apply() },
                             onLogin = { authScreen = "phone" }
                         )
                     }
@@ -272,18 +289,27 @@ private fun Header(
 }
 
 @Composable
-private fun ChatRow(chat: ChatPreview, onClick: () -> Unit) {
+private fun ChatRow(
+    chat: ChatPreview,
+    compact: Boolean,
+    showAvatars: Boolean,
+    showPreviews: Boolean,
+    accent: Color,
+    onClick: () -> Unit
+) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = if (compact) 9.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Avatar(chat.initials, chat.color)
-        Spacer(Modifier.width(13.dp))
+        if (showAvatars) {
+            Avatar(chat.initials, chat.color)
+            Spacer(Modifier.width(13.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(chat.title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
-            Text(chat.message, color = Muted, fontSize = 13.sp, maxLines = 1)
+            if (showPreviews) Text(chat.message, color = Muted, fontSize = 13.sp, maxLines = 1)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(chat.time, color = Muted, fontSize = 11.sp)
@@ -365,26 +391,104 @@ private fun ChatScreen(
 }
 
 @Composable
-private fun SettingsScreen(onLogin: () -> Unit) {
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Surface(color = Color.White, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp)) {
-                Text("Аккаунт Telegram", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                Text("Подключение аккаунта пока не настроено.", color = Muted, fontSize = 13.sp)
-                Spacer(Modifier.height(14.dp))
-                Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) { Text("Подготовить вход") }
+private fun SettingsScreen(
+    accentArgb: Int,
+    compactChats: Boolean,
+    showAvatars: Boolean,
+    showPreviews: Boolean,
+    onAccentChange: (Int) -> Unit,
+    onCompactChange: (Boolean) -> Unit,
+    onAvatarsChange: (Boolean) -> Unit,
+    onPreviewsChange: (Boolean) -> Unit,
+    onLogin: () -> Unit
+) {
+    val presets = listOf(
+        0xFF2AABEE.toInt(), 0xFF6C63FF.toInt(), 0xFF18A879.toInt(),
+        0xFFFF8A45.toInt(), 0xFFE05283.toInt(), 0xFF202A35.toInt()
+    )
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Surface(color = Color.White, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp)) {
+                    Text("Аккаунт Telegram", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Подключи свой Telegram, чтобы загружать настоящие диалоги.", color = Muted, fontSize = 13.sp)
+                    Spacer(Modifier.height(14.dp))
+                    Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) { Text("Войти в Telegram") }
+                    Spacer(Modifier.height(4.dp))
+                    Text("Авторизация TDLib ещё подключается. Сейчас вход не отправляет код.", color = Muted, fontSize = 11.sp)
+                }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        Surface(color = Color.White, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp)) {
-                Text("О приложении", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Spacer(Modifier.height(6.dp))
-                Text("HALAL GRAMM • ранняя версия 0.1.0", color = Muted, fontSize = 13.sp)
-                Text("Сейчас доступны только локальные демонстрационные экраны.", color = Muted, fontSize = 13.sp)
+        item {
+            Surface(color = Color.White, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp)) {
+                    Text("Оформление", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(5.dp))
+                    Text("Выбери акцентный цвет приложения", color = Muted, fontSize = 13.sp)
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        presets.forEach { colorValue ->
+                            Box(
+                                Modifier.size(34.dp).clip(CircleShape)
+                                    .background(Color(colorValue))
+                                    .clickable { onAccentChange(colorValue) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (accentArgb == colorValue) Text("✓", color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("Цвет сохраняется на устройстве.", color = Muted, fontSize = 11.sp)
+                }
             }
         }
+        item {
+            Surface(color = Color.White, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
+                    Text("Список чатов", Modifier.padding(top = 10.dp, bottom = 8.dp), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    PreferenceSwitch("Компактный список", "Больше диалогов помещается на экране", compactChats, onCompactChange)
+                    HorizontalDivider(color = Color(0xFFEFF2F5))
+                    PreferenceSwitch("Показывать аватары", "Круглые изображения рядом с чатами", showAvatars, onAvatarsChange)
+                    HorizontalDivider(color = Color(0xFFEFF2F5))
+                    PreferenceSwitch("Предпросмотр сообщений", "Показывать текст последнего сообщения", showPreviews, onPreviewsChange)
+                }
+            }
+        }
+        item {
+            Surface(color = Color.White, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp)) {
+                    Text("О приложении", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text("HALAL GRAMM • ранняя версия 0.2.0", color = Muted, fontSize = 13.sp)
+                    Text("Настройки интерфейса сохраняются после перезапуска.", color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreferenceSwitch(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(description, color = Muted, fontSize = 11.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
