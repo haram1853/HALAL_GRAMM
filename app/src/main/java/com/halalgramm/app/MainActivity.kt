@@ -2,6 +2,7 @@ package com.halalgramm.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -82,6 +83,13 @@ private fun HalalGrammApp() {
             onSurface = Ink
         )
     ) {
+        BackHandler(enabled = authScreen != "none" || selectedChat != null) {
+            if (authScreen != "none") {
+                authScreen = if (authScreen == "code") "phone" else "none"
+            } else {
+                selectedChat = null
+            }
+        }
         if (authScreen != "none") {
             AuthScreen(
                 screen = authScreen,
