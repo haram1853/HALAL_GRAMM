@@ -3,6 +3,7 @@ package com.halalgramm.app
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import androidx.core.view.WindowCompat
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -43,6 +44,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        window.decorView.setBackgroundColor(android.graphics.Color.rgb(16, 24, 32))
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         setContent { HalalGrammApp() }
     }
 }
@@ -271,6 +277,8 @@ private fun HalalGrammApp() {
                             onCompactChange = { value -> compactChats = value; preferences.edit().putBoolean("compact_chats", value).apply() },
                             onAvatarsChange = { value -> showAvatars = value; preferences.edit().putBoolean("show_avatars", value).apply() },
                             onPreviewsChange = { value -> showPreviews = value; preferences.edit().putBoolean("show_previews", value).apply() },
+                            telegramState = telegramState,
+                            telegramError = telegramError,
                             onLogin = {
                 telegramError = ""
                 tdManager = TdLibManager(
@@ -435,6 +443,23 @@ private fun ChatScreen(
 }
 
 @Composable
+private fun telegramStateLabel(state: String): String = when (state) {
+    "Не подключено" -> "не подключено"
+    "CONNECTING" -> "подключаем TDLib…"
+    "CONFIGURING" -> "настраиваем подключение…"
+    "WAIT_PHONE" -> "ожидается номер телефона"
+    "WAIT_CODE" -> "ожидается код Telegram"
+    "WAIT_PASSWORD" -> "ожидается пароль 2FA"
+    "READY" -> "аккаунт подключён"
+    "MISSING_CREDENTIALS" -> "не заданы API-ключи"
+    "INIT_FAILED" -> "ошибка запуска TDLib"
+    "SENDING_PHONE" -> "отправляем запрос кода…"
+    "CHECKING_CODE" -> "проверяем код…"
+    "CHECKING_PASSWORD" -> "проверяем пароль…"
+    else -> state
+}
+
+@Composable
 private fun SettingsScreen(
     accentArgb: Int,
     darkTheme: Boolean,
@@ -446,6 +471,8 @@ private fun SettingsScreen(
     onCompactChange: (Boolean) -> Unit,
     onAvatarsChange: (Boolean) -> Unit,
     onPreviewsChange: (Boolean) -> Unit,
+    telegramState: String,
+    telegramError: String,
     onLogin: () -> Unit
 ) {
     val presets = listOf(
@@ -463,10 +490,16 @@ private fun SettingsScreen(
                     Text("Аккаунт Telegram", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
                     Text("Подключи свой Telegram, чтобы загружать настоящие диалоги.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Состояние: ${telegramStateLabel(telegramState)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    if (telegramError.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(telegramError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
                     Spacer(Modifier.height(14.dp))
                     Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) { Text("Войти в Telegram") }
                     Spacer(Modifier.height(4.dp))
-                    Text("Код может прийти в официальное приложение Telegram, а не по SMS. Номер вводи с кодом страны.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Text("Код обычно приходит в официальный Telegram. Вводи номер с кодом страны.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             }
         }
