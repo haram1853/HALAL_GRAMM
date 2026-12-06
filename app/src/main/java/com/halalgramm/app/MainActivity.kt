@@ -69,6 +69,10 @@ class MainActivity : FragmentActivity() {
         if (getSharedPreferences("halalgramm_ui", Context.MODE_PRIVATE).getBoolean("biometric_enabled", false)) isAppLocked = true
         super.onPause()
     }
+    fun disableBiometricProtection() {
+        isAppLocked = false
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    }
     fun requestUnlock() {
         if (!biometricPromptActive) {
             biometricPromptActive = true
@@ -454,8 +458,7 @@ private fun HalalGrammApp() {
                             onBiometricDisable = {
                                 biometricEnabled = false
                                 preferences.edit().putBoolean("biometric_enabled", false).apply()
-                                (context as? MainActivity)?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-                                (context as? MainActivity)?.isAppLocked = false
+                                (context as? MainActivity)?.disableBiometricProtection()
                             },
                             onCornerRadiusChange = { value -> cornerRadius = value; preferences.edit().putFloat("corner_radius", value).apply() },
                             onMessageFontSizeChange = { value -> messageFontSize = value; preferences.edit().putFloat("message_font_size", value).apply() },
