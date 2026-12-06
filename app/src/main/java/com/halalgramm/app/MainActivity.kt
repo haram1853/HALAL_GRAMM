@@ -34,6 +34,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val Ink = Color(0xFF17212B)
 private val Muted = Color(0xFF8493A2)
@@ -59,7 +62,8 @@ private data class ChatPreview(
     val time: String,
     val initials: String,
     val color: Color,
-    val unread: Int = 0
+    val unread: Int = 0,
+    val chatId: Long? = null
 )
 
 private data class LocalMessage(val text: String, val mine: Boolean)
@@ -86,6 +90,7 @@ private fun HalalGrammApp() {
     var telegramState by remember { mutableStateOf("Не подключено") }
     var telegramError by remember { mutableStateOf("") }
     var tdManager by remember { mutableStateOf<TdLibManager?>(null) }
+    val telegramChats = remember { mutableStateListOf<TelegramChat>() }
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("halalgramm_ui", Context.MODE_PRIVATE) }
     var accentArgb by remember { mutableIntStateOf(preferences.getInt("accent", 0xFF2AABEE.toInt())) }
@@ -238,14 +243,31 @@ private fun HalalGrammApp() {
                                 Modifier.padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 12.dp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                             )
-                            val filtered = sampleChats.filter {
+                            val realChats = if (telegramState == "READY") telegramChats.map { item ->
+                                ChatPreview(
+                                    title = item.title,
+                                    message = item.lastMessage,
+                                    time = if (item.lastMessageDate > 0) SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.lastMessageDate * 1000L)) else "",
+                                    initials = item.title.take(1).ifBlank { "?" },
+                                    color = Color(0xFF000000 or (item.title.hashCode() and 0x00FFFFFF)),
+                                    unread = item.unreadCount,
+                                    chatId = item.id
+                                )
+                            } else emptyList()
+                            val filtered = realChats.filter {
                                 it.title.contains(search, ignoreCase = true) ||
                                     it.message.contains(search, ignoreCase = true)
                             }
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-                                items(filtered) { chat -> ChatRow(chat, compactChats, showAvatars, showPreviews, accentColor) { selectedChat = chat } }
+                                items(filtered, key = { it.chatId ?: it.title.hashCode().toLong() }) { chat ->
+                                    ChatRow(chat, compactChats, showAvatars, showPreviews, accentColor) { selectedChat = chat }
+                                }
                                 if (filtered.isEmpty()) item {
-                                    EmptyState("Ничего не найдено", "Попробуй изменить поисковый запрос.")
+                                    if (telegramState == "READY") {
+                                        EmptyState("Чатов пока нет", "Telegram пока не передал диалоги. Потяни список вниз или подожди загрузки.")
+                                    } else {
+                                        EmptyState("Подключи Telegram", "Войди в аккаунт в настройках — здесь появятся настоящие чаты.")
+                                    }
                                 }
                             }
                         }
@@ -296,7 +318,10 @@ private fun HalalGrammApp() {
                                 "MISSING_CREDENTIALS", "INIT_FAILED" -> authScreen = "phone"
                             }
                         } },
-                        onChats = { },
+                        onChats = { items -> Handler(Looper.getMainLooper()).post {
+                            telegramChats.clear()
+                            telegramChats.addAll(items)
+                        } },
                         onError = { value -> Handler(Looper.getMainLooper()).post { telegramError = value } }
                     )
                 } else {
