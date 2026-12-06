@@ -466,7 +466,7 @@ private fun SettingsScreen(
                     Spacer(Modifier.height(14.dp))
                     Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) { Text("Войти в Telegram") }
                     Spacer(Modifier.height(4.dp))
-                    Text("Авторизация TDLib ещё подключается. Сейчас вход не отправляет код.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Text("Код может прийти в официальное приложение Telegram, а не по SMS. Номер вводи с кодом страны.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             }
         }
