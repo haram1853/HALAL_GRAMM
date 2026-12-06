@@ -16,7 +16,8 @@ data class TelegramChat(
     val lastMessage: String,
     val lastMessageDate: Int,
     val isArchived: Boolean = false,
-    val isPinned: Boolean = false
+    val isPinned: Boolean = false,
+    val avatarPath: String? = null
 )
 
 data class TelegramMessage(val text: String, val mine: Boolean, val date: Int)
@@ -33,6 +34,8 @@ class TdLibManager(
     private val appContext = context.applicationContext
     private val chats = ConcurrentHashMap<Long, TelegramChat>()
     private val messageCache = ConcurrentHashMap<Long, MutableList<TelegramMessage>>()
+    private val photoFiles = ConcurrentHashMap<Int, Long>()
+    private val membership = ConcurrentHashMap<Long, Boolean>()
     @Volatile private var profilePhotoFileId: Int = 0
     @Volatile private var client: Client? = null
     @Volatile private var ready = false
@@ -87,6 +90,11 @@ class TdLibManager(
 
     private fun putChat(chat: TdApi.Chat) {
         val last = chat.lastMessage
+        val photoId = chat.photo?.small?.id ?: 0
+        if (photoId != 0) {
+            photoFiles[photoId] = chat.id
+            client?.send(TdApi.DownloadFile(photoId, 16, 0, 0, true)) { }
+        }
         chats[chat.id] = TelegramChat(
             id = chat.id,
             title = chat.title,
@@ -94,9 +102,34 @@ class TdLibManager(
             lastMessage = messagePreview(last),
             lastMessageDate = last?.date ?: 0,
             isArchived = chat.positions.any { it.list is TdApi.ChatListArchive },
-            isPinned = chat.positions.any { it.list is TdApi.ChatListMain && it.isPinned }
+            isPinned = chat.positions.any { it.list is TdApi.ChatListMain && it.isPinned },
+            avatarPath = chats[chat.id]?.avatarPath
         )
+        checkMembership(chat)
         publishChats()
+    }
+
+    private fun checkMembership(chat: TdApi.Chat) {
+        when (val type = chat.type) {
+            is TdApi.ChatTypeSupergroup -> client?.send(TdApi.GetSupergroup(type.supergroupId)) { result ->
+                val allowed = result is TdApi.Supergroup &&
+                    result.status !is TdApi.ChatMemberStatusLeft &&
+                    result.status !is TdApi.ChatMemberStatusBanned
+                membership[chat.id] = allowed
+                publishChats()
+            }
+            is TdApi.ChatTypeBasicGroup -> client?.send(TdApi.GetBasicGroup(type.basicGroupId)) { result ->
+                val allowed = result is TdApi.BasicGroup &&
+                    result.status !is TdApi.ChatMemberStatusLeft &&
+                    result.status !is TdApi.ChatMemberStatusBanned
+                membership[chat.id] = allowed
+                publishChats()
+            }
+            else -> {
+                membership[chat.id] = true
+                publishChats()
+            }
+        }
     }
 
     private fun updateLastMessage(chatId: Long, message: TdApi.Message?) {
@@ -211,6 +244,14 @@ class TdLibManager(
             }
             is TdApi.UpdateFile -> {
                 val file = update.file
+                val chatId = photoFiles[file.id]
+                if (chatId != null && file.local.isDownloadingCompleted && file.local.path.isNotBlank()) {
+                    val old = chats[chatId]
+                    if (old != null) {
+                        chats[chatId] = old.copy(avatarPath = file.local.path)
+                        publishChats()
+                    }
+                }
                 if (file.id == profilePhotoFileId && file.local.isDownloadingCompleted && file.local.path.isNotBlank()) {
                     client?.send(TdApi.GetMe()) { result ->
                         if (result is TdApi.User) {
@@ -225,7 +266,7 @@ class TdLibManager(
     }
 
     private fun publishChats() {
-        onChats(chats.values.sortedWith(
+        onChats(chats.values.filter { membership[it.id] == true }.sortedWith(
             compareByDescending<TelegramChat> { it.isPinned }
                 .thenByDescending { it.lastMessageDate }
                 .thenBy { it.title.lowercase(Locale.getDefault()) }
