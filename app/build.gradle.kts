@@ -4,6 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val telegramApiId = providers.gradleProperty("HALALGRAMM_TG_API_ID").orNull?.toIntOrNull() ?: 0
+val telegramApiHash = providers.gradleProperty("HALALGRAMM_TG_API_HASH").orNull.orEmpty()
+
 android {
     namespace = "com.halalgramm.app"
     compileSdk = 35
@@ -14,9 +17,14 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("int", "TELEGRAM_API_ID", telegramApiId.toString())
+        buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHash\"")
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
