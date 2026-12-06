@@ -394,6 +394,20 @@ private fun HalalGrammApp() {
                             cornerRadius = cornerRadius,
                             messageFontSize = messageFontSize,
                             chatWallpaperArgb = chatWallpaperArgb,
+                            avatarSize = avatarSize,
+                            rowSpacing = rowSpacing,
+                            messageRadius = messageRadius,
+                            biometricEnabled = biometricEnabled,
+                            onAvatarSizeChange = { value -> avatarSize = value; preferences.edit().putFloat("avatar_size", value).apply() },
+                            onRowSpacingChange = { value -> rowSpacing = value; preferences.edit().putFloat("row_spacing", value).apply() },
+                            onMessageRadiusChange = { value -> messageRadius = value; preferences.edit().putFloat("message_radius", value).apply() },
+                            onBiometricClick = {
+                                (context as? MainActivity)?.enrollBiometric(
+                                    onSuccess = { biometricEnabled = true; preferences.edit().putBoolean("biometric_enabled", true).apply() },
+                                    onError = { telegramError = it }
+                                )
+                            },
+                            onBiometricDisable = { biometricEnabled = false; preferences.edit().putBoolean("biometric_enabled", false).apply() },
                             onCornerRadiusChange = { value -> cornerRadius = value; preferences.edit().putFloat("corner_radius", value).apply() },
                             onMessageFontSizeChange = { value -> messageFontSize = value; preferences.edit().putFloat("message_font_size", value).apply() },
                             onChatWallpaperChange = { value -> chatWallpaperArgb = value; preferences.edit().putInt("chat_wallpaper", value).apply() },
@@ -592,6 +606,15 @@ private fun SettingsScreen(
     cornerRadius: Float,
     messageFontSize: Float,
     chatWallpaperArgb: Int,
+    avatarSize: Float,
+    rowSpacing: Float,
+    messageRadius: Float,
+    biometricEnabled: Boolean,
+    onAvatarSizeChange: (Float) -> Unit,
+    onRowSpacingChange: (Float) -> Unit,
+    onMessageRadiusChange: (Float) -> Unit,
+    onBiometricClick: () -> Unit,
+    onBiometricDisable: () -> Unit,
     onCornerRadiusChange: (Float) -> Unit,
     onMessageFontSizeChange: (Float) -> Unit,
     onChatWallpaperChange: (Int) -> Unit,
@@ -660,6 +683,18 @@ private fun SettingsScreen(
         item {
             Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp)) {
+                    Text("Защита приложения", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Text(if (biometricEnabled) "Защита включена: при возвращении в приложение потребуется подтверждение." else "Используй отпечаток пальца или системную блокировку Android.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Spacer(Modifier.height(10.dp))
+                    if (biometricEnabled) OutlinedButton(onClick = onBiometricDisable, modifier = Modifier.fillMaxWidth()) { Text("Отключить биометрию") }
+                    else Button(onClick = onBiometricClick, modifier = Modifier.fillMaxWidth()) { Text("Включить биометрию") }
+                }
+            }
+        }
+        item {
+            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp)) {
                     Text("Оформление", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(5.dp))
                     Text("Выбери акцентный цвет приложения", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
@@ -714,6 +749,21 @@ private fun SettingsScreen(
                             }
                         }
                     }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Размер аватара", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                        Text("${avatarSize.toInt()} dp", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                    }
+                    Slider(value = avatarSize, onValueChange = onAvatarSizeChange, valueRange = 40f..68f)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Отступы между чатами", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                        Text("${rowSpacing.toInt()} dp", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                    }
+                    Slider(value = rowSpacing, onValueChange = onRowSpacingChange, valueRange = 0f..12f)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Скругление сообщений", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                        Text("${messageRadius.toInt()} dp", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                    }
+                    Slider(value = messageRadius, onValueChange = onMessageRadiusChange, valueRange = 8f..30f)
                     Spacer(Modifier.height(8.dp))
                     Text("Предпросмотр: карточки меняют скругление, а текст и фон применяются в переписке.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
@@ -767,11 +817,14 @@ private fun PreferenceSwitch(
 private fun AuthScreen(
     screen: String,
     phone: String,
+    countryCode: String,
+    countryName: String,
     code: String,
     password: String,
     telegramState: String,
     telegramError: String,
     onPhoneChange: (String) -> Unit,
+    onCountryChange: (String, String) -> Unit,
     onCodeChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onContinue: () -> Unit,
@@ -789,10 +842,21 @@ private fun AuthScreen(
         }
         when (screen) {
             "phone" -> {
+                var countryMenu by remember { mutableStateOf(false) }
+                val countries = listOf("Казахстан" to "+7", "Россия" to "+7", "Украина" to "+380", "Беларусь" to "+375", "Узбекистан" to "+998", "Кыргызстан" to "+996", "Таджикистан" to "+992", "Германия" to "+49", "Нидерланды" to "+31", "США" to "+1", "Великобритания" to "+44", "Турция" to "+90")
                 Text("Вход по номеру", color = MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
-                Text("Введи номер в международном формате. Состояние: $telegramState", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Выбери страну и введи номер без кода страны. Состояние: $telegramState", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(20.dp))
+                Box {
+                    OutlinedButton(onClick = { countryMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("$countryName  $countryCode  ▾") }
+                    DropdownMenu(expanded = countryMenu, onDismissRequest = { countryMenu = false }) {
+                        countries.forEach { item ->
+                            DropdownMenuItem(text = { Text("${item.first} (${item.second})") }, onClick = { onCountryChange(item.first, item.second); countryMenu = false })
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = phone, onValueChange = onPhoneChange,
                     modifier = Modifier.fillMaxWidth(), label = { Text("Номер телефона") },
