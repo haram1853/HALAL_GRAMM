@@ -249,7 +249,7 @@ private fun HalalGrammApp() {
                                     message = item.lastMessage,
                                     time = if (item.lastMessageDate > 0) SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.lastMessageDate * 1000L)) else "",
                                     initials = item.title.take(1).ifBlank { "?" },
-                                    color = Color(0xFF000000 or (item.title.hashCode() and 0x00FFFFFF)),
+                                    color = Color((0xFF000000L or (item.title.hashCode().toLong() and 0x00FFFFFFL)).toLong()),
                                     unread = item.unreadCount,
                                     chatId = item.id
                                 )
