@@ -104,6 +104,9 @@ private fun HalalGrammApp() {
     var compactChats by remember { mutableStateOf(preferences.getBoolean("compact_chats", false)) }
     var showAvatars by remember { mutableStateOf(preferences.getBoolean("show_avatars", true)) }
     var showPreviews by remember { mutableStateOf(preferences.getBoolean("show_previews", true)) }
+    var cornerRadius by remember { mutableFloatStateOf(preferences.getFloat("corner_radius", 22f)) }
+    var messageFontSize by remember { mutableFloatStateOf(preferences.getFloat("message_font_size", 15f)) }
+    var chatWallpaperArgb by remember { mutableIntStateOf(preferences.getInt("chat_wallpaper", 0xFFF4F7FA.toInt())) }
     val accentColor = Color(accentArgb)
     val chatMessages = remember { mutableStateMapOf<Long, List<LocalMessage>>() }
     var telegramProfile by remember { mutableStateOf<TelegramProfile?>(null) }
@@ -157,6 +160,9 @@ private fun HalalGrammApp() {
             ChatScreen(
                 chat = selectedChat!!,
                 accent = accentColor,
+                cornerRadius = cornerRadius,
+                messageFontSize = messageFontSize,
+                wallpaper = Color(chatWallpaperArgb),
                 messages = selectedChat!!.chatId?.let { chatMessages[it] } ?: emptyList(),
                 onBack = { selectedChat = null },
                 onSend = { message ->
@@ -179,7 +185,10 @@ private fun HalalGrammApp() {
                     }
                 },
                 bottomBar = {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    NavigationBar(
+                        modifier = Modifier.clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)),
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
                         NavigationBarItem(
                             selected = tab == "Чаты",
                             onClick = { tab = "Чаты" },
@@ -234,6 +243,7 @@ private fun HalalGrammApp() {
                             else -> "Твои разговоры. Твой стиль."
                         },
                         showSearch = tab == "Чаты",
+                        cornerRadius = cornerRadius,
                         searching = showSearch,
                         search = search,
                         onSearchClick = { showSearch = !showSearch; search = "" },
@@ -273,7 +283,7 @@ private fun HalalGrammApp() {
                             }
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
                                 items(filtered, key = { it.chatId ?: it.title.hashCode().toLong() }) { chat ->
-                                    ChatRow(chat, compactChats, showAvatars, showPreviews, accentColor) {
+                                    ChatRow(chat, compactChats, showAvatars, showPreviews, accentColor, cornerRadius) {
                                         selectedChat = chat
                                         chat.chatId?.let { tdManager?.loadMessages(it) }
                                     }
@@ -310,6 +320,12 @@ private fun HalalGrammApp() {
                             compactChats = compactChats,
                             showAvatars = showAvatars,
                             showPreviews = showPreviews,
+                            cornerRadius = cornerRadius,
+                            messageFontSize = messageFontSize,
+                            chatWallpaperArgb = chatWallpaperArgb,
+                            onCornerRadiusChange = { value -> cornerRadius = value; preferences.edit().putFloat("corner_radius", value).apply() },
+                            onMessageFontSizeChange = { value -> messageFontSize = value; preferences.edit().putFloat("message_font_size", value).apply() },
+                            onChatWallpaperChange = { value -> chatWallpaperArgb = value; preferences.edit().putInt("chat_wallpaper", value).apply() },
                             onAccentChange = { value -> accentArgb = value; preferences.edit().putInt("accent", value).apply() },
                             onDarkThemeChange = { value -> darkTheme = value; preferences.edit().putBoolean("dark_theme", value).apply() },
                             onCompactChange = { value -> compactChats = value; preferences.edit().putBoolean("compact_chats", value).apply() },
@@ -369,12 +385,13 @@ private fun Header(
     title: String,
     subtitle: String,
     showSearch: Boolean,
+    cornerRadius: Float,
     searching: Boolean,
     search: String,
     onSearchClick: () -> Unit,
     onSearchChange: (String) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = cornerRadius.dp, bottomEnd = cornerRadius.dp)).background(MaterialTheme.colorScheme.surface)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -407,10 +424,11 @@ private fun ChatRow(
     showAvatars: Boolean,
     showPreviews: Boolean,
     accent: Color,
+    cornerRadius: Float,
     onClick: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp).clip(RoundedCornerShape(cornerRadius.dp)).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = if (compact) 9.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -449,6 +467,9 @@ private fun Avatar(initials: String, color: Color) {
 private fun ChatScreen(
     chat: ChatPreview,
     accent: Color,
+    cornerRadius: Float,
+    messageFontSize: Float,
+    wallpaper: Color,
     messages: List<LocalMessage>,
     onBack: () -> Unit,
     onSend: (String) -> Unit
@@ -473,15 +494,15 @@ private fun ChatScreen(
                 Text("Telegram • переписка", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
         }
-        Column(Modifier.weight(1f).fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.Bottom) {
+        Column(Modifier.weight(1f).fillMaxWidth().background(wallpaper).padding(12.dp), verticalArrangement = Arrangement.Bottom) {
             messages.forEach { message ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
                     Surface(
                         color = if (message.mine) Color(0xFFD9FDD3) else MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(cornerRadius.dp),
                         modifier = Modifier.widthIn(max = 300.dp).padding(vertical = 4.dp)
                     ) {
-                        Text(message.text, Modifier.padding(horizontal = 13.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
+                        Text(message.text, Modifier.padding(horizontal = 13.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = messageFontSize.sp)
                     }
                 }
             }
@@ -530,6 +551,12 @@ private fun SettingsScreen(
     compactChats: Boolean,
     showAvatars: Boolean,
     showPreviews: Boolean,
+    cornerRadius: Float,
+    messageFontSize: Float,
+    chatWallpaperArgb: Int,
+    onCornerRadiusChange: (Float) -> Unit,
+    onMessageFontSizeChange: (Float) -> Unit,
+    onChatWallpaperChange: (Int) -> Unit,
     onAccentChange: (Int) -> Unit,
     onDarkThemeChange: (Boolean) -> Unit,
     onCompactChange: (Boolean) -> Unit,
@@ -543,6 +570,10 @@ private fun SettingsScreen(
     val presets = listOf(
         0xFF2AABEE.toInt(), 0xFF6C63FF.toInt(), 0xFF18A879.toInt(),
         0xFFFF8A45.toInt(), 0xFFE05283.toInt(), 0xFF202A35.toInt()
+    )
+    val wallpaperPresets = listOf(
+        0xFFF4F7FA.toInt(), 0xFFEAF4F8.toInt(), 0xFFF4F0E8.toInt(),
+        0xFFEDE9F8.toInt(), 0xFF18232D.toInt()
     )
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -611,6 +642,42 @@ private fun SettingsScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     Text("Цвет сохраняется на устройстве.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+            }
+        }
+        item {
+            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp)) {
+                    Text("Гибкая настройка", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Настрой внешний вид под себя — изменения сохраняются автоматически.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Скругление карточек", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                        Text("${cornerRadius.toInt()} dp", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Slider(value = cornerRadius, onValueChange = onCornerRadiusChange, valueRange = 10f..30f)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Размер текста сообщений", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                        Text("${messageFontSize.toInt()} sp", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Slider(value = messageFontSize, onValueChange = onMessageFontSizeChange, valueRange = 12f..20f)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Фон переписки", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        wallpaperPresets.forEach { colorValue ->
+                            Box(
+                                Modifier.size(34.dp).clip(CircleShape).background(Color(colorValue))
+                                    .clickable { onChatWallpaperChange(colorValue) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (chatWallpaperArgb == colorValue) Text("✓", color = if (colorValue == 0xFF18232D.toInt()) Color.White else Color.Black, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("Предпросмотр: карточки меняют скругление, а текст и фон применяются в переписке.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             }
         }
