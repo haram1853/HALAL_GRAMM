@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.view.WindowCompat
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.net.Uri
 import androidx.fragment.app.FragmentActivity
 import androidx.biometric.BiometricManager
@@ -560,6 +562,7 @@ private fun HalalGrammApp() {
                             telegramState = telegramState,
                             telegramError = telegramError,
                             telegramProfile = telegramProfile,
+                            tdManager = tdManager,
                             onLogin = connectTelegram
                         )
                     }
@@ -925,8 +928,16 @@ private fun SettingsScreen(
     telegramState: String,
     telegramError: String,
     telegramProfile: TelegramProfile?,
+    tdManager: TdLibManager?,
     onLogin: () -> Unit
 ) {
+    val context = LocalContext.current
+    var dnsPrimary by remember { mutableStateOf("8.8.8.8") }
+    var dnsBackup by remember { mutableStateOf("8.8.4.4") }
+    var proxyHost by remember { mutableStateOf("") }
+    var proxyPort by remember { mutableStateOf("443") }
+    var proxySecret by remember { mutableStateOf("") }
+    var networkMessage by remember { mutableStateOf("") }
     val bubbleColors = listOf(0xFFD9FDD3.toInt(), 0xFFBDE3FF.toInt(), 0xFFE7D9FF.toInt(), 0xFFFFE0B2.toInt(), 0xFFFFD8E5.toInt(), 0xFFFFFFFF.toInt(), 0xFF263746.toInt(), 0xFF353044.toInt())
     val presets = listOf(
         0xFF2AABEE.toInt(), 0xFF6C63FF.toInt(), 0xFF18A879.toInt(),
@@ -977,6 +988,37 @@ private fun SettingsScreen(
                     Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) { Text("Войти в Telegram") }
                     Spacer(Modifier.height(4.dp))
                     Text("Код обычно приходит в официальный Telegram. Вводи номер с кодом страны.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+            }
+        }
+        item {
+            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("Сеть и подключение", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("DNS-серверы", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    OutlinedTextField(value = dnsPrimary, onValueChange = { dnsPrimary = it }, label = { Text("Основной DNS") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = dnsBackup, onValueChange = { dnsBackup = it }, label = { Text("Резервный DNS") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("Пример: 8.8.8.8 и 8.8.4.4. Android не позволяет обычному приложению менять системный DNS только для себя. Для применения DNS открой системные настройки сети и настрой его там.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    OutlinedButton(onClick = {
+                        try { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
+                        catch (_: Exception) { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Открыть настройки сети Android") }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f))
+                    Text("MTProto Proxy", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    OutlinedTextField(value = proxyHost, onValueChange = { proxyHost = it }, label = { Text("Сервер / IP") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = proxyPort, onValueChange = { proxyPort = it.filter(Char::isDigit).take(5) }, label = { Text("Порт") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = proxySecret, onValueChange = { proxySecret = it }, label = { Text("Секрет MTProto") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Button(onClick = {
+                        tdManager?.addMtprotoProxy(proxyHost, proxyPort, proxySecret) { result ->
+                            Handler(Looper.getMainLooper()).post { networkMessage = result }
+                        } ?: run { networkMessage = "Сначала запусти подключение Telegram." }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Добавить и включить прокси") }
+                    OutlinedButton(onClick = {
+                        tdManager?.disableProxy { result -> Handler(Looper.getMainLooper()).post { networkMessage = result } }
+                            ?: run { networkMessage = "TDLib ещё не запущена." }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Отключить прокси") }
+                    if (networkMessage.isNotBlank()) Text(networkMessage, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                    Text("Прокси должен быть предоставлен доверенным источником. Не публикуй секрет.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             }
         }
