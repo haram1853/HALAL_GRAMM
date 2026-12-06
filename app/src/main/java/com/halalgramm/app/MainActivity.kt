@@ -230,7 +230,7 @@ private fun HalalGrammApp() {
             ChatScreen(
                 chat = selectedChat!!,
                 accent = accentColor,
-                cornerRadius = cornerRadius,
+                cornerRadius = messageRadius,
                 messageFontSize = messageFontSize,
                 wallpaper = Color(chatWallpaperArgb),
                 messages = selectedChat!!.chatId?.let { chatMessages[it] } ?: emptyList(),
