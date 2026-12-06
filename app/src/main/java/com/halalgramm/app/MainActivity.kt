@@ -2,9 +2,11 @@ package com.halalgramm.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -34,6 +37,7 @@ private val Canvas = Color(0xFFF4F7FA)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent { HalalGrammApp() }
     }
 }
@@ -106,6 +110,7 @@ private fun HalalGrammApp() {
             )
         } else {
             Scaffold(
+                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
                 containerColor = Canvas,
                 floatingActionButton = {
                     if (tab == "Чаты") {
@@ -139,7 +144,27 @@ private fun HalalGrammApp() {
                     }
                 }
             ) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding)) {
+                Column(
+                    Modifier.fillMaxSize().padding(padding).pointerInput(tab) {
+                        var totalDrag = 0f
+                        detectHorizontalDragGestures(
+                            onHorizontalDrag = { _, amount -> totalDrag += amount },
+                            onDragEnd = {
+                                if (totalDrag < -80f) tab = when (tab) {
+                                    "Чаты" -> "Контакты"
+                                    "Контакты" -> "Настройки"
+                                    else -> tab
+                                }
+                                if (totalDrag > 80f) tab = when (tab) {
+                                    "Настройки" -> "Контакты"
+                                    "Контакты" -> "Чаты"
+                                    else -> tab
+                                }
+                                totalDrag = 0f
+                            }
+                        )
+                    }
+                ) {
                     Header(
                         title = when (tab) {
                             "Контакты" -> "Контакты"
@@ -161,14 +186,14 @@ private fun HalalGrammApp() {
                         "Чаты" -> {
                             Text(
                                 "Все чаты",
-                                Modifier.padding(start = 20.dp, top = 20.dp, bottom = 10.dp),
+                                Modifier.padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 12.dp),
                                 color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                             )
                             val filtered = sampleChats.filter {
                                 it.title.contains(search, ignoreCase = true) ||
                                     it.message.contains(search, ignoreCase = true)
                             }
-                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
                                 items(filtered) { chat -> ChatRow(chat) { selectedChat = chat } }
                                 if (filtered.isEmpty()) item {
                                     EmptyState("Ничего не найдено", "Попробуй изменить поисковый запрос.")
@@ -176,12 +201,12 @@ private fun HalalGrammApp() {
                             }
                         }
                         "Контакты" -> {
-                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp)) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)) {
                                 items(sampleContacts) { name ->
                                     Row(
-                                        Modifier.fillMaxWidth().clickable {
+                                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).clickable {
                                             selectedChat = ChatPreview(name, "Локальный демонстрационный диалог", "сейчас", name.take(1), Accent)
-                                        }.padding(horizontal = 20.dp, vertical = 14.dp),
+                                        }.padding(horizontal = 16.dp, vertical = 15.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Avatar(name.take(1), Accent)
@@ -214,7 +239,7 @@ private fun Header(
 ) {
     Column(Modifier.fillMaxWidth().background(Color.White)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 17.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
@@ -229,7 +254,7 @@ private fun Header(
             OutlinedTextField(
                 value = search,
                 onValueChange = onSearchChange,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 singleLine = true,
                 placeholder = { Text("Поиск по чатам") },
                 shape = RoundedCornerShape(14.dp)
@@ -241,8 +266,8 @@ private fun Header(
 @Composable
 private fun ChatRow(chat: ChatPreview, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(Color.White).clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Avatar(chat.initials, chat.color)
@@ -262,7 +287,6 @@ private fun ChatRow(chat: ChatPreview, onClick: () -> Unit) {
             }
         }
     }
-    HorizontalDivider(color = Color(0xFFEFF2F5), thickness = 0.7.dp, modifier = Modifier.padding(start = 85.dp))
 }
 
 @Composable
@@ -280,9 +304,17 @@ private fun ChatScreen(
     onSend: (String) -> Unit
 ) {
     var draft by remember(chat.title) { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(Canvas)) {
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().background(Canvas).pointerInput(onBack) {
+            var totalDrag = 0f
+            detectHorizontalDragGestures(
+                onHorizontalDrag = { _, amount -> totalDrag += amount },
+                onDragEnd = { if (totalDrag > 90f) onBack(); totalDrag = 0f }
+            )
+        }
+    ) {
         Row(
-            Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("‹", Modifier.clickable(onClick = onBack).padding(horizontal = 10.dp), fontSize = 32.sp, color = Accent)
@@ -326,7 +358,7 @@ private fun ChatScreen(
 
 @Composable
 private fun SettingsScreen(onLogin: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Surface(color = Color.White, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp)) {
                 Text("Аккаунт Telegram", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -359,7 +391,7 @@ private fun AuthScreen(
     onBack: () -> Unit,
     onFinish: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().background(Color.White).padding(24.dp)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().background(Color.White).padding(horizontal = 24.dp, vertical = 20.dp)) {
         Text("‹ Назад", Modifier.clickable(onClick = onBack), color = Accent, fontSize = 16.sp)
         Spacer(Modifier.height(42.dp))
         Text("HALAL GRAMM", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
