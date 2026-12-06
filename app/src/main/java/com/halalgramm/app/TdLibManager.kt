@@ -215,7 +215,7 @@ class TdLibManager(
                     client?.send(TdApi.GetMe()) { result ->
                         if (result is TdApi.User) {
                             val fullName = listOf(result.firstName, result.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Telegram" }
-                            val username = result.usernames?.activeUsernames?.firstOrNull() ?: result.username
+                            val username = result.usernames?.activeUsernames?.firstOrNull() ?: ""
                             onProfile(TelegramProfile(fullName, username ?: "", result.phoneNumber ?: "", file.local.path))
                         }
                     }
