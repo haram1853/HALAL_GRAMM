@@ -165,19 +165,19 @@ private fun HalalGrammApp() {
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("halalgramm_ui", Context.MODE_PRIVATE) }
     var accentArgb by remember { mutableIntStateOf(preferences.getInt("accent", 0xFF2AABEE.toInt())) }
-    var darkTheme by remember { mutableStateOf(preferences.getBoolean("dark_theme", false)) }
+    var darkTheme by remember { mutableStateOf(preferences.getBoolean("dark_theme", true)) }
     var compactChats by remember { mutableStateOf(preferences.getBoolean("compact_chats", false)) }
     var showAvatars by remember { mutableStateOf(preferences.getBoolean("show_avatars", true)) }
     var showPreviews by remember { mutableStateOf(preferences.getBoolean("show_previews", true)) }
     var cornerRadius by remember { mutableFloatStateOf(preferences.getFloat("corner_radius", 22f)) }
     var messageFontSize by remember { mutableFloatStateOf(preferences.getFloat("message_font_size", 15f)) }
-    var chatWallpaperArgb by remember { mutableIntStateOf(preferences.getInt("chat_wallpaper", 0xFFF4F7FA.toInt())) }
+    var chatWallpaperArgb by remember { mutableIntStateOf(preferences.getInt("chat_wallpaper", 0xFF101010.toInt())) }
     var avatarSize by remember { mutableFloatStateOf(preferences.getFloat("avatar_size", 54f)) }
     var rowSpacing by remember { mutableFloatStateOf(preferences.getFloat("row_spacing", 5f)) }
     var messageRadius by remember { mutableFloatStateOf(preferences.getFloat("message_radius", 18f)) }
     var biometricEnabled by remember { mutableStateOf(preferences.getBoolean("biometric_enabled", false)) }
-    var myBubbleArgb by remember { mutableIntStateOf(preferences.getInt("my_bubble", 0xFFD9FDD3.toInt())) }
-    var otherBubbleArgb by remember { mutableIntStateOf(preferences.getInt("other_bubble", 0xFFFFFFFF.toInt())) }
+    var myBubbleArgb by remember { mutableIntStateOf(preferences.getInt("my_bubble", 0xFF174D2A.toInt())) }
+    var otherBubbleArgb by remember { mutableIntStateOf(preferences.getInt("other_bubble", 0xFF252525.toInt())) }
     var uiStyle by remember { mutableStateOf(preferences.getString("ui_style", "ios") ?: "ios") }
     val accentColor = Color(accentArgb)
     val chatMessages = remember { mutableStateMapOf<Long, List<LocalMessage>>() }
@@ -222,8 +222,9 @@ private fun HalalGrammApp() {
         shapes = Shapes(small = RoundedCornerShape(22.dp), medium = RoundedCornerShape(26.dp), large = RoundedCornerShape(32.dp)),
         colorScheme = if (darkTheme) darkColorScheme(
             primary = accentColor,
-            background = Color(0xFF101820),
-            surface = Color(0xFF18232D),
+            background = Color(0xFF000000),
+            surface = Color(0xFF111111),
+            surfaceVariant = Color(0xFF242424),
             onBackground = Color(0xFFEAF0F6),
             onSurface = Color(0xFFEAF0F6),
             onSurfaceVariant = Color(0xFFAAB7C4)
@@ -305,14 +306,14 @@ private fun HalalGrammApp() {
                 },
                 bottomBar = {
                     if (uiStyle == "ios") {
-                        val tabs = listOf("Чаты", "Контакты", "Настройки")
+                        val tabs = listOf("Чаты", "Контакты", "Настройки", "Профиль")
                         val selectedIndex = tabs.indexOf(tab).coerceAtLeast(0)
                         BoxWithConstraints(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 9.dp)
                                 .height(66.dp).clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surfaceVariant).padding(5.dp)
                         ) {
-                            val segmentWidth = maxWidth / 3
+                            val segmentWidth = maxWidth / 4
                             val indicatorOffset by animateDpAsState(
                                 targetValue = segmentWidth * selectedIndex,
                                 animationSpec = tween(280),
@@ -339,7 +340,8 @@ private fun HalalGrammApp() {
                                         when (index) {
                                             0 -> Text("▤", fontSize = 20.sp, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
                                             1 -> Text("◉", fontSize = 20.sp, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
-                                            else -> Icon(Icons.Default.Settings, contentDescription = null, tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                                            2 -> Icon(Icons.Default.Settings, contentDescription = null, tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                                            else -> Text("●", fontSize = 19.sp, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Text(title, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                             color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -358,6 +360,8 @@ private fun HalalGrammApp() {
                                 icon = { Text("◉", fontSize = 21.sp) }, label = { Text("Контакты") })
                             NavigationBarItem(selected = tab == "Настройки", onClick = { tab = "Настройки" },
                                 icon = { Icon(Icons.Default.Settings, contentDescription = null) }, label = { Text("Настройки") })
+                            NavigationBarItem(selected = tab == "Профиль", onClick = { tab = "Профиль" },
+                                icon = { Text("●", fontSize = 20.sp) }, label = { Text("Профиль") })
                         }
                     }
                 }
@@ -387,12 +391,14 @@ private fun HalalGrammApp() {
                         title = when (tab) {
                             "Контакты" -> "Контакты"
                             "Настройки" -> "Настройки"
-                            else -> "HALAL GRAMM"
+                            "Профиль" -> "Профиль"
+                            else -> "Telegram"
                         },
                         subtitle = when (tab) {
                             "Контакты" -> "Люди, с которыми можно связаться"
                             "Настройки" -> "Настрой приложение под себя"
-                            else -> "Твои разговоры. Твой стиль."
+                            "Профиль" -> "Информация об аккаунте"
+                            else -> "Твои сообщения"
                         },
                         showSearch = tab == "Чаты",
                         cornerRadius = if (uiStyle == "ios") maxOf(cornerRadius, 28f) else minOf(cornerRadius, 18f),
@@ -493,6 +499,11 @@ private fun HalalGrammApp() {
                                 }
                             }
                         }
+                        "Профиль" -> ProfileScreen(
+                            profile = telegramProfile,
+                            telegramState = telegramState,
+                            onSettings = { tab = "Настройки" }
+                        )
                         else -> SettingsScreen(
                             accentArgb = accentArgb,
                             darkTheme = darkTheme,
@@ -799,6 +810,68 @@ private fun telegramStateLabel(state: String): String = when (state) {
     "CHECKING_CODE" -> "проверяем код…"
     "CHECKING_PASSWORD" -> "проверяем пароль…"
     else -> state
+}
+
+
+@Composable
+private fun ProfileScreen(profile: TelegramProfile?, telegramState: String, onSettings: () -> Unit) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surface).padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val path = profile?.avatarPath
+                val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, path) {
+                    value = path?.let { p -> withContext(Dispatchers.IO) {
+                        runCatching { BitmapFactory.decodeFile(p)?.asImageBitmap() }.getOrNull()
+                    } }
+                }
+                if (bitmap != null) Image(bitmap!!, contentDescription = "Аватар профиля", modifier = Modifier.size(88.dp).clip(CircleShape))
+                else Avatar(profile?.name?.take(1) ?: "?", MaterialTheme.colorScheme.primary, size = 88f)
+                Spacer(Modifier.height(12.dp))
+                Text(profile?.name ?: "Профиль Telegram", color = MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text(profile?.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: telegramStateLabel(telegramState),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                if (!profile?.phone.isNullOrBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(profile!!.phone, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                }
+            }
+        }
+        item { ProfileCategory("Мой аккаунт", "Номер телефона, имя пользователя и информация") }
+        item { ProfileCategory("Уведомления", "Звуки, вибрация и уведомления чатов") }
+        item { ProfileCategory("Данные и память", "Использование сети и хранилище") }
+        item { ProfileCategory("Папки с чатами", "Управление папками и фильтрами") }
+        item { ProfileCategory("Устройства", "Активные сеансы Telegram") }
+        item {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface).clickable(onClick = onSettings).padding(16.dp)) {
+                Text("Настройки HALAL GRAMM", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text("Оформление, конфиденциальность и параметры интерфейса", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileCategory(title: String, description: String) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        }
+        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 24.sp)
+    }
 }
 
 @Composable
