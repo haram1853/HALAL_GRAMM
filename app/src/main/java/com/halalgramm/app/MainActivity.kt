@@ -1,6 +1,8 @@
 package com.halalgramm.app
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -74,6 +76,10 @@ private fun HalalGrammApp() {
     var authScreen by remember { mutableStateOf("none") }
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var telegramState by remember { mutableStateOf("Не подключено") }
+    var telegramError by remember { mutableStateOf("") }
+    var tdManager by remember { mutableStateOf<TdLibManager?>(null) }
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("halalgramm_ui", Context.MODE_PRIVATE) }
     var accentArgb by remember { mutableIntStateOf(preferences.getInt("accent", 0xFF2AABEE.toInt())) }
@@ -113,9 +119,19 @@ private fun HalalGrammApp() {
                 screen = authScreen,
                 phone = phone,
                 code = code,
+                password = password,
+                telegramState = telegramState,
+                telegramError = telegramError,
                 onPhoneChange = { phone = it },
                 onCodeChange = { code = it },
-                onContinue = { authScreen = if (authScreen == "phone") "code" else "done" },
+                onPasswordChange = { password = it },
+                onContinue = {
+                    when (authScreen) {
+                        "phone" -> tdManager?.submitPhone(phone)
+                        "code" -> tdManager?.submitCode(code)
+                        "password" -> tdManager?.submitPassword(password)
+                    }
+                },
                 onBack = { authScreen = if (authScreen == "code") "phone" else "none" },
                 onFinish = { authScreen = "none"; tab = "Настройки" }
             )
@@ -255,7 +271,22 @@ private fun HalalGrammApp() {
                             onCompactChange = { value -> compactChats = value; preferences.edit().putBoolean("compact_chats", value).apply() },
                             onAvatarsChange = { value -> showAvatars = value; preferences.edit().putBoolean("show_avatars", value).apply() },
                             onPreviewsChange = { value -> showPreviews = value; preferences.edit().putBoolean("show_previews", value).apply() },
-                            onLogin = { authScreen = "phone" }
+                            onLogin = {
+                telegramError = ""
+                tdManager = TdLibManager(
+                    context,
+                    onState = { value -> Handler(Looper.getMainLooper()).post {
+                        telegramState = value
+                        if (value == "WAIT_PHONE") authScreen = "phone"
+                        if (value == "WAIT_CODE") authScreen = "code"
+                        if (value == "WAIT_PASSWORD") authScreen = "password"
+                        if (value == "READY") { authScreen = "none"; tab = "Чаты" }
+                    } },
+                    onChats = { },
+                    onError = { value -> Handler(Looper.getMainLooper()).post { telegramError = value } }
+                )
+                authScreen = "phone"
+            }
                         )
                     }
                 }
@@ -514,8 +545,12 @@ private fun AuthScreen(
     screen: String,
     phone: String,
     code: String,
+    password: String,
+    telegramState: String,
+    telegramError: String,
     onPhoneChange: (String) -> Unit,
     onCodeChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
     onContinue: () -> Unit,
     onBack: () -> Unit,
     onFinish: () -> Unit
@@ -525,11 +560,15 @@ private fun AuthScreen(
         Spacer(Modifier.height(42.dp))
         Text("HALAL GRAMM", color = MaterialTheme.colorScheme.onSurface, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
+        if (telegramError.isNotBlank()) {
+            Text(telegramError, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+        }
         when (screen) {
             "phone" -> {
                 Text("Вход по номеру", color = MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
-                Text("Это пока макет экрана. Код Telegram здесь не отправляется.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Введи номер в международном формате. Состояние: $telegramState", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(20.dp))
                 OutlinedTextField(
                     value = phone, onValueChange = onPhoneChange,
@@ -544,7 +583,7 @@ private fun AuthScreen(
             "code" -> {
                 Text("Подтверждение", color = MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
-                Text("Поле подготовлено для будущего кода подтверждения. Реальная проверка ещё не подключена.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Введи код, который Telegram отправил в приложение или SMS.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(20.dp))
                 OutlinedTextField(
                     value = code, onValueChange = onCodeChange,
@@ -556,11 +595,17 @@ private fun AuthScreen(
                     Text("Продолжить")
                 }
             }
-            else -> {
-                Text("Экран подготовлен", color = MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                Text("Реальная авторизация будет доступна после интеграции TDLib.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            "password" -> {
+                Text("Двухэтапная проверка", color = MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                Text("Введи пароль двухэтапной проверки Telegram.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(20.dp))
+                OutlinedTextField(value = password, onValueChange = onPasswordChange, modifier = Modifier.fillMaxWidth(), label = { Text("Пароль 2FA") }, singleLine = true)
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = onFinish, modifier = Modifier.fillMaxWidth()) { Text("Готово") }
+                Button(onClick = onContinue, enabled = password.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Подтвердить") }
+            }
+            else -> {
+                Text("Подключение…", color = MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                Text(telegramState, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
