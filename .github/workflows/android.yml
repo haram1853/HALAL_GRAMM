@@ -13,6 +13,19 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Download compiled TDLib SDK
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          run_id: 47633539635
+          repo: haram1853/HALAL_GRAMM
+          name: halal-gramm-tdlib-android-arm64
+          path: tdlib-sdk
+      - name: Install TDLib into Android source set
+        run: |
+          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/java/org/drinkless/tdlib
+          cp tdlib-sdk/libs/arm64-v8a/libtdjni.so app/src/main/jniLibs/arm64-v8a/
+          cp tdlib-sdk/java/org/drinkless/tdlib/*.java app/src/main/java/org/drinkless/tdlib/
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
