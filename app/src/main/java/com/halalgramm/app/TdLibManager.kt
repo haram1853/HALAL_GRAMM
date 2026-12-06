@@ -504,34 +504,5 @@ class TdLibManager(
         }
     }
 
-    fun addMtprotoProxy(server: String, portText: String, secret: String, onResult: (String) -> Unit = {}) {
-        val host = server.trim()
-        val port = portText.trim().toIntOrNull()
-        val key = secret.trim()
-        if (host.isBlank() || port == null || port !in 1..65535 || key.isBlank()) {
-            onResult("Проверь адрес, порт (1–65535) и секрет прокси.")
-            return
-        }
-        val activeClient = client
-        if (activeClient == null) {
-            onResult("TDLib ещё не запущена.")
-            return
-        }
-        activeClient.send(TdApi.AddProxy(host, port, true, TdApi.ProxyTypeMtproto(key))) { result ->
-            when (result) {
-                is TdApi.Proxy -> onResult("MTProto-прокси добавлен и включён.")
-                is TdApi.Error -> onResult("Не удалось добавить прокси (${result.code}): ${result.message}")
-                else -> onResult("Неожиданный ответ TDLib при добавлении прокси.")
-            }
-        }
-    }
-
-    fun disableProxy(onResult: (String) -> Unit = {}) {
-        client?.send(TdApi.DisableProxy()) { result ->
-            if (result is TdApi.Error) onResult("Не удалось отключить прокси: ${result.message}")
-            else onResult("Прокси отключён. Используется обычное подключение.")
-        } ?: onResult("TDLib ещё не запущена.")
-    }
-
     fun isReady(): Boolean = ready
 }
