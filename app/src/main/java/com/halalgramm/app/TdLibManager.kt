@@ -36,15 +36,20 @@ class TdLibManager(
                     { error -> onError("TDLib: ${error.message ?: "неизвестная ошибка"}") },
                     { error -> onError("TDLib: ${error.message ?: "ошибка сети"}") }
                 )
-                onState("CONNECTING")
+                setState("CONNECTING")
             } catch (error: Throwable) {
-                onState("INIT_FAILED")
+                setState("INIT_FAILED")
                 onError("Не удалось запустить TDLib: ${error.message ?: error.javaClass.simpleName}")
             }
         }
     }
 
-    private fun setState(value: String) {\n        authState = value\n        onState(value)\n    }\n\n    private fun handleUpdate(update: TdApi.Object) {
+    private fun setState(value: String) {
+        authState = value
+        onState(value)
+    }
+
+    private fun handleUpdate(update: TdApi.Object) {
         if (update is TdApi.UpdateAuthorizationState) {
             when (update.authorizationState) {
                 is TdApi.AuthorizationStateWaitTdlibParameters -> {
@@ -69,21 +74,21 @@ class TdLibManager(
                     parameters.deviceModel = Build.MODEL ?: "Android"
                     parameters.systemVersion = Build.VERSION.RELEASE ?: "Android"
                     parameters.applicationVersion = BuildConfig.VERSION_NAME
-                    onState("CONFIGURING")
+                    setState("CONFIGURING")
                     client?.send(parameters) { result ->
                         if (result is TdApi.Error) {
                             initialized = false
-                            onState("INIT_FAILED")
+                            setState("INIT_FAILED")
                             onError("Telegram не принял параметры (${result.code}): ${result.message}")
                         }
                     }
                 }
-                is TdApi.AuthorizationStateWaitPhoneNumber -> onState("WAIT_PHONE")
-                is TdApi.AuthorizationStateWaitCode -> onState("WAIT_CODE")
-                is TdApi.AuthorizationStateWaitPassword -> onState("WAIT_PASSWORD")
+                is TdApi.AuthorizationStateWaitPhoneNumber -> setState("WAIT_PHONE")
+                is TdApi.AuthorizationStateWaitCode -> setState("WAIT_CODE")
+                is TdApi.AuthorizationStateWaitPassword -> setState("WAIT_PASSWORD")
                 is TdApi.AuthorizationStateReady -> {
                     ready = true
-                    onState("READY")
+                    setState("READY")
                     client?.send(TdApi.LoadChats(null, 100)) { result ->
                         if (result is TdApi.Error && result.code != 404) {
                             onError("Не удалось загрузить список чатов (${result.code}): ${result.message}")
@@ -92,14 +97,14 @@ class TdLibManager(
                 }
                 is TdApi.AuthorizationStateClosing -> {
                     ready = false
-                    onState("CLOSING")
+                    setState("CLOSING")
                 }
                 is TdApi.AuthorizationStateClosed -> {
                     ready = false
                     initialized = false
-                    onState("CLOSED")
+                    setState("CLOSED")
                 }
-                else -> onState("WAITING")
+                else -> setState("WAITING")
             }
         } else if (update is TdApi.UpdateNewChat) {
             putChat(update.chat)
@@ -136,11 +141,11 @@ class TdLibManager(
             return
         }
         onError("")
-        onState("SENDING_PHONE")
+        setState("SENDING_PHONE")
         activeClient.send(TdApi.SetAuthenticationPhoneNumber(normalized, null)) { result ->
             if (result is TdApi.Error) {
                 onError("Telegram отклонил номер (${result.code}): ${result.message}")
-                if (result.code == 401) onState("INIT_FAILED")
+                if (result.code == 401) setState("INIT_FAILED")
             }
         }
     }
@@ -156,9 +161,12 @@ class TdLibManager(
             return
         }
         onError("")
-        onState("CHECKING_CODE")
+        setState("CHECKING_CODE")
         activeClient.send(TdApi.CheckAuthenticationCode(value)) { result ->
-            if (result is TdApi.Error) {\n                setState("WAIT_CODE")\n                onError("Telegram не принял код (${result.code}): ${result.message}. Проверь, что вводишь последний код из официального Telegram.")\n            }
+            if (result is TdApi.Error) {
+                setState("WAIT_CODE")
+                onError("Telegram не принял код (${result.code}): ${result.message}. Проверь, что вводишь последний код из официального Telegram.")
+            }
         }
     }
 
@@ -172,9 +180,12 @@ class TdLibManager(
             return
         }
         onError("")
-        onState("CHECKING_PASSWORD")
+        setState("CHECKING_PASSWORD")
         activeClient.send(TdApi.CheckAuthenticationPassword(password)) { result ->
-            if (result is TdApi.Error) {\n                setState("WAIT_PASSWORD")\n                onError("Ошибка пароля 2FA (${result.code}): ${result.message}")\n            }
+            if (result is TdApi.Error) {
+                setState("WAIT_PASSWORD")
+                onError("Ошибка пароля 2FA (${result.code}): ${result.message}")
+            }
         }
     }
 
