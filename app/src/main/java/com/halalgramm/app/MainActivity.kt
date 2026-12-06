@@ -623,8 +623,9 @@ private fun Avatar(initials: String, color: Color, imagePath: String? = null, si
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, imagePath) {
         value = imagePath?.let { path -> withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull() } }
     }
+    val loadedBitmap = bitmap
     Box(Modifier.size(size.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-        if (bitmap != null) Image(bitmap, contentDescription = "Аватар чата", modifier = Modifier.fillMaxSize())
+        if (loadedBitmap != null) Image(loadedBitmap, contentDescription = "Аватар чата", modifier = Modifier.fillMaxSize())
         else Text(initials, color = Color.White, fontSize = (size * 0.4f).sp, fontWeight = FontWeight.Bold)
     }
 }
