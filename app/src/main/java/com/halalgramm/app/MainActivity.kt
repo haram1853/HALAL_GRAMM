@@ -18,6 +18,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
@@ -47,6 +49,8 @@ import androidx.compose.ui.platform.LocalContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val Ink = Color(0xFF17212B)
 private val Muted = Color(0xFF8493A2)
@@ -171,6 +175,7 @@ private fun HalalGrammApp() {
     var uiStyle by remember { mutableStateOf(preferences.getString("ui_style", "ios") ?: "ios") }
     val accentColor = Color(accentArgb)
     val chatMessages = remember { mutableStateMapOf<Long, List<LocalMessage>>() }
+    var telegramContacts by remember { mutableStateOf<List<TelegramContact>>(emptyList()) }
     var telegramProfile by remember { mutableStateOf<TelegramProfile?>(null) }
     val connectTelegram: () -> Unit = {
         telegramError = ""
@@ -191,7 +196,8 @@ private fun HalalGrammApp() {
                 onChats = { items -> Handler(Looper.getMainLooper()).post { telegramChats.clear(); telegramChats.addAll(items) } },
                 onError = { value -> Handler(Looper.getMainLooper()).post { telegramError = value } },
                 onMessages = { chatId, items -> Handler(Looper.getMainLooper()).post { chatMessages[chatId] = items.map { LocalMessage(it.text, it.mine) } } },
-                onProfile = { value -> Handler(Looper.getMainLooper()).post { telegramProfile = value } }
+                onProfile = { value -> Handler(Looper.getMainLooper()).post { telegramProfile = value } },
+                onContacts = { value -> Handler(Looper.getMainLooper()).post { telegramContacts = value } }
             )
         } else {
             authScreen = when (telegramState) {
@@ -207,6 +213,7 @@ private fun HalalGrammApp() {
 
     val activity = context as? MainActivity
     MaterialTheme(
+        shapes = Shapes(small = RoundedCornerShape(22.dp), medium = RoundedCornerShape(26.dp), large = RoundedCornerShape(32.dp)),
         colorScheme = if (darkTheme) darkColorScheme(
             primary = accentColor,
             background = Color(0xFF101820),
@@ -284,7 +291,7 @@ private fun HalalGrammApp() {
                 floatingActionButton = {
                     if (tab == "Чаты") {
                         FloatingActionButton(
-                            onClick = { tab = "Контакты" },
+                            onClick = { tab = "Контакты"; tdManager?.loadContacts() },
                             containerColor = accentColor,
                             contentColor = Color.White
                         ) { Icon(Icons.Default.Edit, contentDescription = "Новое сообщение") }
@@ -297,7 +304,7 @@ private fun HalalGrammApp() {
                     ) {
                         NavigationBarItem(
                             selected = tab == "Чаты",
-                            onClick = { tab = "Чаты" },
+                            onClick = { tab = "Чаты"; tdManager?.refreshChats() },
                             icon = { Text("▤", fontSize = 21.sp) },
                             label = { Text("Чаты") }
                         )
@@ -317,7 +324,7 @@ private fun HalalGrammApp() {
                 }
             ) { padding ->
                 Column(
-                    Modifier.fillMaxSize().padding(padding).pointerInput(tab) {
+                    Modifier.fillMaxSize().padding(padding).animateContentSize(tween(220)).pointerInput(tab) {
                         var totalDrag = 0f
                         detectHorizontalDragGestures(
                             onHorizontalDrag = { _, amount -> totalDrag += amount },
@@ -405,19 +412,45 @@ private fun HalalGrammApp() {
                             }
                         }
                         "Контакты" -> {
-                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)) {
-                                items(sampleContacts) { name ->
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp) .clip(RoundedCornerShape(if (uiStyle == "ios") 24.dp else 12.dp)).background(MaterialTheme.colorScheme.surface).clickable {
-                                            selectedChat = ChatPreview(name, "Локальный демонстрационный диалог", "сейчас", name.take(1), Accent)
-                                        }.padding(horizontal = 16.dp, vertical = 15.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Avatar(name.take(1), accentColor)
-                                        Spacer(Modifier.width(14.dp))
-                                        Text(name, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                            if (telegramState != "READY") {
+                                EmptyState("Подключи Telegram", "После входа здесь появятся контакты, сохранённые в твоём аккаунте.")
+                            } else if (telegramContacts.isEmpty()) {
+                                EmptyState("Контактов пока нет", "Telegram не передал сохранённые контакты. Нажми вкладку ещё раз, чтобы обновить список.")
+                            } else {
+                                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
+                                    items(telegramContacts, key = { it.userId }) { contact ->
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp)
+                                                .clip(RoundedCornerShape(if (uiStyle == "ios") 28.dp else 18.dp))
+                                                .background(MaterialTheme.colorScheme.surface)
+                                                .clickable {
+                                                    tdManager?.openContact(contact.userId) { chatId ->
+                                                        Handler(Looper.getMainLooper()).post {
+                                                            selectedChat = ChatPreview(
+                                                                title = contact.name,
+                                                                message = "",
+                                                                time = "",
+                                                                initials = contact.name.take(1),
+                                                                color = accentColor,
+                                                                chatId = chatId
+                                                            )
+                                                            tdManager?.loadMessages(chatId)
+                                                        }
+                                                    }
+                                                }
+                                                .animateContentSize(tween(180))
+                                                .padding(horizontal = 17.dp, vertical = 15.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Avatar(contact.name.take(1), accentColor, size = 48f)
+                                            Spacer(Modifier.width(14.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text(contact.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                                if (contact.username.isNotBlank()) Text("@${contact.username}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                                                else if (contact.phone.isNotBlank()) Text(contact.phone, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                                            }
+                                        }
                                     }
-                                    HorizontalDivider(color = Color(0xFFEFF2F5), modifier = Modifier.padding(start = 86.dp))
                                 }
                             }
                         }
@@ -538,7 +571,7 @@ private fun Header(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 singleLine = true,
                 placeholder = { Text("Поиск по чатам") },
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(24.dp)
             )
         }
     }
@@ -557,7 +590,7 @@ private fun ChatRow(
     onClick: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = rowSpacing.dp).clip(RoundedCornerShape(cornerRadius.dp)).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = rowSpacing.dp).animateContentSize(tween(200)).clip(RoundedCornerShape(cornerRadius.dp)).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = if (compact) 9.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -587,7 +620,9 @@ private fun ChatRow(
 
 @Composable
 private fun Avatar(initials: String, color: Color, imagePath: String? = null, size: Float = 54f) {
-    val bitmap = remember(imagePath) { imagePath?.let { BitmapFactory.decodeFile(it)?.asImageBitmap() } }
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, imagePath) {
+        value = imagePath?.let { path -> withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull() } }
+    }
     Box(Modifier.size(size.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
         if (bitmap != null) Image(bitmap, contentDescription = "Аватар чата", modifier = Modifier.fillMaxSize())
         else Text(initials, color = Color.White, fontSize = (size * 0.4f).sp, fontWeight = FontWeight.Bold)
