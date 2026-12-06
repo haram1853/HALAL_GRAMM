@@ -274,14 +274,14 @@ private fun Header(
     onSearchClick: () -> Unit,
     onSearchChange: (String) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().background(Color.White)) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text(subtitle, fontSize = 12.sp, color = Muted)
+                Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (showSearch) IconButton(onClick = onSearchClick) {
                 Icon(Icons.Default.Search, contentDescription = "Поиск", tint = Ink)
@@ -440,7 +440,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            Surface(color = Color.White, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp)) {
                     Text("Оформление", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(5.dp))
@@ -481,7 +481,7 @@ private fun SettingsScreen(
                     Text("О приложении", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(Modifier.height(6.dp))
                     Text("HALAL GRAMM • ранняя версия 0.2.0", color = Muted, fontSize = 13.sp)
-                    Text("Настройки интерфейса сохраняются после перезапуска.", color = Muted, fontSize = 12.sp)
+                    Text("Настройки интерфейса и тема сохраняются после перезапуска.", color = Muted, fontSize = 12.sp)
                 }
             }
         }
